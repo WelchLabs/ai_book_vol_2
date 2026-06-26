@@ -1,4 +1,7 @@
 # Chapter data is downloaded or generated locally, not committed.
-# Keep this folder; ignore everything in it.
+# Keep this folder; ignore everything in it...
 *
 !.gitignore
+# ...except the small shipped reference artifacts the notebooks load by default.
+!metrics.npz
+!grokked_model.pt
