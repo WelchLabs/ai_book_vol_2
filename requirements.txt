@@ -1,0 +1,48 @@
+# Install everything with: pip install -r requirements.txt
+
+# Core scientific computing
+numpy
+scipy
+pandas
+scikit-learn
+
+# Notebooks
+jupyter
+
+# Visualization
+matplotlib
+plotly
+pillow
+opencv-python
+pygments
+
+# Utilities
+tqdm
+requests
+tabulate
+rich
+
+# Typing / tensor helpers
+jaxtyping
+einops
+
+# PyTorch
+torch
+torchvision
+
+# Transformers & LLMs
+transformers
+datasets
+accelerate
+transformer-lens
+sae-lens
+
+# Diffusion models
+diffusers
+smalldiffusion
+
+# Dimensionality reduction
+umap-learn
+
+# Reinforcement learning environments
+gymnasium
