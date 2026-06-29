@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'chapters/**/*.ipynb'
+  workflow_dispatch: {}
+
+jobs:
+  render-and-upload:
+    runs-on: ubuntu-latest
+    env:
+      DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install render + upload deps
+        run: pip install pygments pillow dropbox
+
+      - name: Render notebooks to SVG + PNG
+        run: python tools/converter.py --out-dir build
+
+      - name: Upload build/ as workflow artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notebook-svgs
+          path: build/
+          if-no-files-found: warn
+
+      - name: Upload to Dropbox
+        if: ${{ env.DROPBOX_REFRESH_TOKEN != '' }}
+        env:
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_BASE_PATH: ${{ vars.DROPBOX_BASE_PATH }}
+        run: python tools/dropbox_upload.py --build-dir build
