@@ -46,3 +46,6 @@ umap-learn
 
 # Reinforcement learning environments
 gymnasium
+
+# CI / tooling
+dropbox
