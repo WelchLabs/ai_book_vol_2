@@ -17,10 +17,13 @@ def dropbox_targets(build_dir, base_path):
 
 def _client():
     import dropbox
+    from dropbox.common import PathRoot
     app_key = os.environ['DROPBOX_APP_KEY']
     app_secret = os.environ['DROPBOX_APP_SECRET']
     refresh_token = os.environ['DROPBOX_REFRESH_TOKEN']
-    return dropbox.Dropbox(oauth2_refresh_token=refresh_token, app_key=app_key, app_secret=app_secret)
+    dbx = dropbox.Dropbox(oauth2_refresh_token=refresh_token, app_key=app_key, app_secret=app_secret)
+    root_ns = dbx.users_get_current_account().root_info.root_namespace_id
+    return dbx.with_path_root(PathRoot.root(root_ns))
 
 def upload(build_dir, base_path, dbx):
     import dropbox
