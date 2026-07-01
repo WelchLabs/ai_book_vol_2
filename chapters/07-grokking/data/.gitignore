@@ -5,3 +5,4 @@
 # ...except the small shipped reference artifacts the notebooks load by default.
 !metrics.npz
 !grokked_model.pt
+!excluded_loss.npz
