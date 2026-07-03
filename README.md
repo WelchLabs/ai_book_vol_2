@@ -14,7 +14,7 @@ Then open any chapter folder and run its notebooks.
 
 | Chapter | Topic | Folder |
 | --- | --- | --- |
-| 1 | The Bitter Lesson | `chapters/01-bitter-lesson` |
+| 1 | The Bitter Lesson | N/A |
 | 2 | Reinforcement Learning | `chapters/02-reinforcement-learning` |
 | 3 | ResNets | `chapters/03-resnets` |
 | 4 | VLA | `chapters/04-vla` |
