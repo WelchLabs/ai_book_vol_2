@@ -13,9 +13,9 @@ Then open any chapter folder and run its notebooks.
 ## Browser notebooks (JupyterLite)
 
 The GitHub Pages workflow builds a browser-based JupyterLab site from the
-`chapters/` directory. Its Pyodide kernel preloads NumPy, Matplotlib, and
-scikit-learn; use the included JupyterLite smoke-test notebook to confirm that
-the browser runtime has started correctly.
+`chapters/` directory. Use the included JupyterLite smoke-test notebook to
+confirm that the browser runtime and its scientific packages have started
+correctly.
 
 The Grokking notebooks are PyTorch notebooks and require a normal Python
 environment. PyTorch is not available in the browser-based Pyodide kernel, so
