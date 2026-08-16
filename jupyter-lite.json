@@ -1,0 +1,19 @@
+{
+  "jupyter-lite-schema-version": 0,
+  "jupyter-config-data": {
+    "appName": "Welch Labs AI, Volume 2",
+    "appUrl": "./lab",
+    "defaultKernelName": "python",
+    "litePluginSettings": {
+      "@jupyterlite/pyodide-kernel-extension:kernel": {
+        "loadPyodideOptions": {
+          "packages": [
+            "numpy",
+            "matplotlib",
+            "scikit-learn"
+          ]
+        }
+      }
+    }
+  }
+}

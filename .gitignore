@@ -9,6 +9,9 @@ env/
 # Generated outputs
 **/figures/generated/
 **/data/generated/
+dist/
+_output/
+*.doit.db
 
 # Large model/data artifacts
 *.pt
