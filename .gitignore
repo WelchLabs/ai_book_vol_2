@@ -19,5 +19,5 @@ _output/
 *.ckpt
 *.safetensors
 *.onnx
-*.npy
+#*.npy
 *.npz
