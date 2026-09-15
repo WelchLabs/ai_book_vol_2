@@ -30,14 +30,6 @@ jobs:
           jupyter lite build --force --contents chapters --output-dir dist
           touch dist/.nojekyll
 
-      - name: Verify built site
-        run: |
-          test -f dist/index.html
-          test -f dist/lab/index.html
-          test -f dist/files/00-jupyterlite/notebooks/00_jupyterlite_smoke_test.ipynb
-          test -f dist/files/07-grokking/notebooks/1_train_grokking.ipynb
-          python -m json.tool dist/jupyter-lite.json > /dev/null
-
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

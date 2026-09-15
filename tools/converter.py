@@ -543,7 +543,6 @@ def render_all(chapters_dir, out_dir, max_width=650):
         out_path = str(target) + '/'
         try:
             process_jupyter_notebook_with_png_extraction(str(nb), out_path, split_sections=True, max_width=max_width)
-            extract_and_save_output_images(str(nb), out_path)
             n_ok += 1
             print(f'[ok] {nb} -> {target}')
         except Exception as exc:

@@ -8,19 +8,7 @@ Code and notebooks for Volume 2, organized by chapter so you can read a topic an
 pip install -r requirements.txt
 ```
 
-Then open any chapter folder and run its notebooks.
-
-## Browser notebooks (JupyterLite)
-
-The GitHub Pages workflow builds a browser-based JupyterLab site from the
-`chapters/` directory. Use the included JupyterLite smoke-test notebook to
-confirm that the browser runtime and its scientific packages have started
-correctly.
-
-The Grokking notebooks are PyTorch notebooks and require a normal Python
-environment. PyTorch is not available in the browser-based Pyodide kernel, so
-run those notebooks locally with the main `requirements.txt` environment (or
-connect the site to a separately hosted Python kernel).
+Then open a chapter's `notebooks/` folder and run the notebooks there.
 
 ## Chapters
 
@@ -37,7 +25,23 @@ connect the site to a separately hosted Python kernel).
 
 ## Chapter layout
 
-Each chapter folder contains:
+Every chapter folder has the same shape:
 
-- `notebooks/` — the runnable notebooks for that chapter.
-- `data/` — chapter data, loaded with relative paths (e.g. `data/...`). Downloaded or generated files are gitignored, so the folder stays in the repo but large data is not committed.
+```
+chapters/<NN>-<topic>/
+  README.md      chapter notes and notebook map
+  notebooks/     the runnable notebooks
+  data/          chapter data, loaded as ../data/ from a notebook
+```
+
+Downloaded and generated data is gitignored, so `data/` stays in the repo but large artifacts are not committed.
+
+## Browser notebooks (JupyterLite)
+
+The GitHub Pages workflow builds a browser-based JupyterLab site from `chapters/`, so any notebook can be opened without a local install.
+
+The PyTorch notebooks (ResNets, Grokking) will not run there — PyTorch is not available in the Pyodide kernel. Run those locally with the `requirements.txt` environment, or connect the site to a separately hosted Python kernel.
+
+## Rendered output
+
+On every push to `main` that touches a notebook, CI renders each notebook to per-section SVGs plus extracted PNGs and uploads them to Dropbox. Rendering only discovers notebooks at `chapters/*/notebooks/*.ipynb` — a notebook placed anywhere else is silently skipped.
