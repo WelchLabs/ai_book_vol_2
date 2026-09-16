@@ -1,10 +1,10 @@
 name: ci
 
+# Every push to main re-renders every notebook from scratch, not just the ones
+# that changed, so a tweak to the renderer or a chapter README lands everywhere.
 on:
   push:
     branches: [main]
-    paths:
-      - 'chapters/**/*.ipynb'
   workflow_dispatch: {}
 
 jobs:
@@ -22,8 +22,15 @@ jobs:
       - name: Install render + upload deps
         run: pip install pygments pillow dropbox
 
-      - name: Render notebooks to SVG + PNG
-        run: python tools/converter.py --out-dir build
+      - name: Tooling self-tests
+        run: |
+          python tools/test_converter.py
+          python tools/test_dropbox_upload.py
+
+      - name: Render every notebook to SVG + PNG
+        run: |
+          rm -rf build
+          python tools/converter.py --chapters-dir chapters --out-dir build
 
       - name: Upload build/ as workflow artifact
         if: always()
@@ -33,10 +40,17 @@ jobs:
           path: build/
           if-no-files-found: warn
 
-      - name: Upload to Dropbox
+      # Compares every rendered file against Dropbox by content hash and uploads
+      # only what is new or actually different; an unchanged render uploads nothing.
+      - name: Sync changed files to Dropbox
         if: ${{ env.DROPBOX_REFRESH_TOKEN != '' }}
         env:
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
           DROPBOX_BASE_PATH: ${{ vars.DROPBOX_BASE_PATH }}
         run: python tools/dropbox_upload.py --build-dir build
+
+      - name: Note skipped Dropbox sync
+        if: ${{ env.DROPBOX_REFRESH_TOKEN == '' }}
+        run: echo "DROPBOX_REFRESH_TOKEN is not set; build/ is available as a workflow artifact only."
+

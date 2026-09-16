@@ -44,4 +44,54 @@ The PyTorch notebooks (ResNets, Grokking) will not run there — PyTorch is not 
 
 ## Rendered output
 
-On every push to `main` that touches a notebook, CI renders each notebook to per-section SVGs plus extracted PNGs and uploads them to Dropbox. Rendering only discovers notebooks at `chapters/*/notebooks/*.ipynb` — a notebook placed anywhere else is silently skipped.
+On every push to `main`, CI re-renders **every** notebook with
+`tools/converter.py` and uploads the result to Dropbox — not just the notebooks
+that changed, so a renderer tweak lands everywhere at once. Rendering only
+discovers notebooks at `chapters/*/notebooks/*.ipynb` — a notebook placed
+anywhere else is silently skipped.
+
+Each notebook becomes one folder:
+
+```
+build/<chapter>/<notebook>/
+  <notebook>_00_<section>.svg   one SVG per `#`/`##` heading
+  images/                       every output image, in its original bytes
+  index.json                    the sections and images that were written
+```
+
+The SVGs are self-contained (fonts declared as stacks, images embedded), sized to
+a fixed 900pt page, and colored from the Volume II palette, so they drop straight
+into the book layout.
+
+Render locally with:
+
+```
+python tools/converter.py --out-dir build             # every chapter
+python tools/converter.py --notebook chapters/03-resnets/notebooks/03_resnets.ipynb --out-dir build
+```
+
+Useful flags: `--width` (page width), `--font-size`, `--section-level 0` (one SVG
+per notebook instead of one per section), `--max-output-lines` (0 keeps long
+output whole), `--keep-reprs` (keep `<Figure size ...>` text next to figures),
+`--no-images`.
+
+### Dropbox sync
+
+`tools/dropbox_upload.py` compares every rendered file against Dropbox using
+Dropbox's own content hash and uploads only what is new or genuinely different.
+Renders are deterministic, so a push that does not change a notebook uploads
+nothing at all.
+
+```
+python tools/dropbox_upload.py --build-dir build            # sync changed files
+python tools/dropbox_upload.py --build-dir build --check    # report, upload nothing
+python tools/dropbox_upload.py --build-dir build --prune    # also delete remote leftovers
+```
+
+Files that exist in Dropbox but are no longer produced by the render (a renamed
+section, say) are reported as `[stale]` and left alone; `--prune` deletes them.
+Credentials come from `DROPBOX_APP_KEY`, `DROPBOX_APP_SECRET`,
+`DROPBOX_REFRESH_TOKEN`, and optionally `DROPBOX_BASE_PATH`.
+
+`python tools/test_converter.py` and `python tools/test_dropbox_upload.py` run
+the self-tests for both tools; CI runs them before rendering.
