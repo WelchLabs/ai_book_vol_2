@@ -42,13 +42,15 @@ jobs:
 
       # Compares every rendered file against Dropbox by content hash and uploads
       # only what is new or actually different; an unchanged render uploads nothing.
+      # --prune deletes remote files the render no longer produces, so a renamed
+      # or restyled output does not leave a stale twin sitting next to the new one.
       - name: Sync changed files to Dropbox
         if: ${{ env.DROPBOX_REFRESH_TOKEN != '' }}
         env:
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
           DROPBOX_BASE_PATH: ${{ vars.DROPBOX_BASE_PATH }}
-        run: python tools/dropbox_upload.py --build-dir build
+        run: python tools/dropbox_upload.py --build-dir build --prune
 
       - name: Note skipped Dropbox sync
         if: ${{ env.DROPBOX_REFRESH_TOKEN == '' }}

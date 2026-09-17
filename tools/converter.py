@@ -65,7 +65,10 @@ WHITE = '#ffffff'
 PAGE_BG = WHITE
 CODE_BG = PALE_TAN
 CODE_BORDER = CHILL_BROWN
-PROMPT_COLOR = CHILL_BROWN
+# Jupyter tells input from output by prompt color: In is blue, Out is red.
+# Same convention, drawn in Vol II blue and brick rather than Jupyter's own.
+PROMPT_IN_COLOR = BLUE
+PROMPT_OUT_COLOR = BRICK
 BODY_COLOR = DARK_BROWN
 RULE_COLOR = FRESH_TAN
 
@@ -105,6 +108,9 @@ TOKEN_STYLES = {
 MAGIC_COLOR = DEEP_PURPLE      # %matplotlib, !pip install, ...
 STDERR_COLOR = '#8a5a4a'       # warnings: readable, not alarm-red
 TRACEBACK_COLOR = BRICK
+# Jupyter tints the whole stderr/traceback block rather than only its text.
+STDERR_BG = BRICK
+STDERR_BG_OPACITY = 0.07
 
 # --------------------------------------------------------------------------
 # Typography / layout
@@ -117,7 +123,7 @@ MATH_FONT = "'STIX Two Math', 'Latin Modern Math', Georgia, 'Times New Roman', s
 MONO_ADVANCE = 0.6             # Menlo advance width, in em
 PAGE_WIDTH = 900
 PAGE_MARGIN = 24
-PROMPT_GUTTER = 54             # space reserved for "In [12]:"
+PROMPT_GUTTER = 78             # space reserved for "In [12]:"
 CODE_FONT_SIZE = 12
 OUTPUT_FONT_SIZE = 11
 MARKDOWN_FONT_SIZE = 12.5
@@ -325,6 +331,14 @@ def add_rect(parent, x, y, width, height, fill, *, opacity=None, stroke=None,
                stroke_width=stroke_width if stroke else None, rx=rx)
 
 
+def _tint_behind(group, x, y, width, height):
+    """Put a tinted band under text already drawn into `group`, Jupyter-style."""
+    rect = add_rect(group, x, y, width, height, STDERR_BG, opacity=STDERR_BG_OPACITY)
+    group.remove(rect)
+    group.insert(0, rect)
+    return rect
+
+
 def add_line(parent, x1, y1, x2, y2, stroke, width=1, opacity=None):
     return _el(parent, 'line', x1=round(x1, 2), y1=round(y1, 2),
                x2=round(x2, 2), y2=round(y2, 2), stroke=stroke,
@@ -511,8 +525,9 @@ def render_code_block(parent, code, x, y, width, lexer, font_size=CODE_FONT_SIZE
     height = 2 * CODE_PAD_Y + (len(wrapped) - 1) * step + font_size * 1.2
 
     if background:
-        add_rect(parent, x, y, width, height, CODE_BG, opacity=0.75,
-                 stroke=CODE_BORDER, stroke_opacity=0.35, rx=3)
+        # Jupyter's input cell is a flat, square-cornered, fully opaque box.
+        add_rect(parent, x, y, width, height, CODE_BG,
+                 stroke=CODE_BORDER, stroke_opacity=0.45)
     baseline = y + CODE_PAD_Y + font_size * 0.95
     for i, (runs, continuation) in enumerate(wrapped):
         line_y = baseline + i * step
@@ -1185,11 +1200,12 @@ class Renderer:
         self._image_index = 0
 
     # -- prompts ----------------------------------------------------------
-    def _prompt(self, parent, label, y, size):
+    def _prompt(self, parent, label, y, size, color=PROMPT_IN_COLOR):
+        """Draw one right-aligned `In [n]:` / `Out[n]:` prompt in the gutter."""
         if not self.show_prompts:
             return
-        add_text_line(parent, self.content_x - 12, y, [Run(label, PROMPT_COLOR)],
-                      size=size * 0.92, mono=True, fill=PROMPT_COLOR, anchor='end')
+        add_text_line(parent, self.content_x - 12, y, [Run(label, color)],
+                      size=size * 0.92, mono=True, fill=color, anchor='end')
 
     # -- cells ------------------------------------------------------------
     def render_cell(self, parent, cell, y):
@@ -1217,10 +1233,13 @@ class Renderer:
         group = _el(parent, 'g')
         cursor = y
         count = cell.get('execution_count')
-        label = f"[{count if count is not None else ' '}]:"
+        number = count if count is not None else ' '
+        in_label = f'In [{number}]:'
+        out_label = f'Out[{number}]:'
 
         if code.strip():
-            self._prompt(group, label, cursor + CODE_PAD_Y + self.font_size * 0.95, self.font_size)
+            self._prompt(group, in_label, cursor + CODE_PAD_Y + self.font_size * 0.95,
+                         self.font_size, PROMPT_IN_COLOR)
             cursor += render_code_block(group, code, self.content_x, cursor,
                                         self.content_width, self.lexer, self.font_size)
 
@@ -1229,24 +1248,38 @@ class Renderer:
             prompt_drawn = False
             for item in outputs:
                 if item.get('execute_result') and not prompt_drawn:
-                    self._prompt(group, label, cursor + OUTPUT_FONT_SIZE * 0.95, OUTPUT_FONT_SIZE)
+                    self._prompt(group, out_label, cursor + OUTPUT_FONT_SIZE * 0.95,
+                                 OUTPUT_FONT_SIZE, PROMPT_OUT_COLOR)
                     prompt_drawn = True
                 if item['kind'] == 'text':
-                    color = STDERR_COLOR if item.get('stream') == 'stderr' else BODY_COLOR
-                    cursor += render_output_text(group, item['content'], self.content_x,
-                                                 cursor, self.content_width,
-                                                 color=color,
-                                                 max_lines=self.max_output_lines)
+                    stderr = item.get('stream') == 'stderr'
+                    color = STDERR_COLOR if stderr else BODY_COLOR
+                    if stderr:
+                        # Jupyter tints the stderr block across the full cell
+                        # width and insets the text, same as the input box.
+                        band = _el(group, 'g')
+                        height = render_output_text(
+                            band, item['content'], self.content_x + CODE_PAD_X,
+                            cursor + CODE_PAD_Y, self.content_width - 2 * CODE_PAD_X,
+                            color=color, max_lines=self.max_output_lines)
+                        _tint_behind(band, self.content_x, cursor,
+                                     self.content_width, height + 2 * CODE_PAD_Y)
+                        cursor += height + 2 * CODE_PAD_Y
+                    else:
+                        cursor += render_output_text(
+                            group, item['content'], self.content_x, cursor,
+                            self.content_width, color=color,
+                            max_lines=self.max_output_lines)
                     cursor += 6
                 elif item['kind'] == 'error':
-                    start = cursor
-                    height = render_output_text(group, item['content'], self.content_x + 10,
-                                                cursor + 6, self.content_width - 10,
-                                                color=TRACEBACK_COLOR,
-                                                max_lines=self.max_output_lines)
-                    add_line(group, self.content_x + 2, start, self.content_x + 2,
-                             start + height + 12, TRACEBACK_COLOR, 2, opacity=0.6)
-                    cursor += height + 18
+                    band = _el(group, 'g')
+                    height = render_output_text(
+                        band, item['content'], self.content_x + CODE_PAD_X,
+                        cursor + CODE_PAD_Y, self.content_width - 2 * CODE_PAD_X,
+                        color=TRACEBACK_COLOR, max_lines=self.max_output_lines)
+                    _tint_behind(band, self.content_x, cursor,
+                                 self.content_width, height + 2 * CODE_PAD_Y)
+                    cursor += height + 2 * CODE_PAD_Y + 6
                 elif item['kind'] == 'image':
                     self._image_index += 1
                     try:
