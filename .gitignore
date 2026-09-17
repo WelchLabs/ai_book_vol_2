@@ -20,4 +20,4 @@ _output/
 *.safetensors
 *.onnx
 #*.npy
-*.npz
+#*.npz
