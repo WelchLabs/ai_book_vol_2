@@ -19,8 +19,10 @@ jobs:
         with:
           python-version: '3.11'
 
+      # matplotlib is the renderer's TeX engine: mathtext lays equations out and
+      # hands back outlines, so no LaTeX distribution is needed here.
       - name: Install render + upload deps
-        run: pip install pygments pillow dropbox
+        run: pip install pygments pillow matplotlib dropbox
 
       - name: Tooling self-tests
         run: |

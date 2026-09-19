@@ -109,6 +109,36 @@ def test_latex_prettifier():
     assert c.prettify_latex('no latex here') == 'no latex here'
 
 
+def test_math_is_typeset_when_mathtext_is_available():
+    if c._MATH_PARSER is None:
+        return                                  # no matplotlib: fallback only
+    art = c.render_math(r'\cos(x)')
+    assert art is not None and art.d.startswith('M')
+    assert art.width > 0 and art.ascent > 0
+    # \big/\Big and \begin{...} are TeX, not mathtext; both are rewritten
+    assert c.render_math(r'\Big[ x \Big]') is not None
+    assert c.render_math(r'\begin{cases} a & b \\ c & d \end{cases}') is not None
+    assert c.render_math(r'\begin{bmatrix} a \\[6pt] b \end{bmatrix}') is not None
+    assert c.render_math(r'\nosuchcommand{x}') is None       # nonsense stays None
+
+
+def test_math_reaches_the_svg_and_still_wraps():
+    cells = [md_cell('# Math\n\nInline $\\cos(x)$ here.\n\n$$\n\\cos(x+y)\n$$\n')]
+    renderer = c.Renderer(notebook(cells))
+    xml = renderer.render_cells(cells, None)
+    root = ET.fromstring(xml[xml.index('<svg'):])
+    paths = root.findall('.//{http://www.w3.org/2000/svg}path')
+    if c._MATH_PARSER is None:
+        assert 'cos(x)' in xml                  # unicode fallback still shows
+    else:
+        assert len(paths) >= 2, len(paths)      # one outline per equation
+    # an equation is one word: it is never broken across lines
+    run = c.Run('cos(x)', math=c.render_math(r'\cos(x)'))
+    lines = c.wrap_runs([c.Run('word ' * 40), run], 100, 12)
+    assert sum(1 for _, rs in lines for r in rs if r.math is not None) == 1 or \
+        c._MATH_PARSER is None
+
+
 def test_section_split_ignores_fenced_headings():
     cells = [md_cell('# Intro'), code_cell('a = 1'),
              md_cell('```\n## not a heading\n```'),

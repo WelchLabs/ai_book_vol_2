@@ -9,6 +9,8 @@ rendered section drops straight into the book layout. Design notes:
   * fonts are declared as stacks, so a machine without Menlo still gets a
     monospace face instead of silently falling back to a proportional one
   * colors come from the Volume II palette below, not from a Pygments theme
+  * LaTeX is typeset by matplotlib's mathtext and drawn as outlines, so an
+    equation looks the same everywhere and needs no math font installed
 
 CLI:
 
@@ -63,7 +65,10 @@ PINK = '#ed3a95'
 WHITE = '#ffffff'
 
 PAGE_BG = WHITE
-CODE_BG = PALE_TAN
+# PALE_TAN at full strength reads as a block of color next to the page; lifted
+# most of the way to white it still separates input from prose without shouting.
+PALE_TAN_LIGHT = '#F8F3EA'
+CODE_BG = PALE_TAN_LIGHT
 CODE_BORDER = CHILL_BROWN
 # Jupyter tells input from output by prompt color: In is blue, Out is red.
 # Same convention, drawn in Vol II blue and brick rather than Jupyter's own.
@@ -176,10 +181,10 @@ WRAP_EPSILON = 0.5   # sub-pixel slack, so rounding never forces a break
 class Run:
     """A styled span of text on one line."""
 
-    __slots__ = ('text', 'fill', 'bold', 'italic', 'font', 'size', 'chip')
+    __slots__ = ('text', 'fill', 'bold', 'italic', 'font', 'size', 'chip', 'math')
 
     def __init__(self, text, fill=None, bold=False, italic=False, font=None,
-                 size=None, chip=False):
+                 size=None, chip=False, math=None):
         self.text = text
         self.fill = fill
         self.bold = bold
@@ -187,9 +192,13 @@ class Run:
         self.font = font
         self.size = size
         self.chip = chip
+        # A MathArt when this run is a typeset equation. `text` then holds the
+        # unicode fallback, which is what wrapping counts words with.
+        self.math = math
 
     def copy(self, text):
-        return Run(text, self.fill, self.bold, self.italic, self.font, self.size, self.chip)
+        return Run(text, self.fill, self.bold, self.italic, self.font, self.size,
+                   self.chip, self.math)
 
     def __repr__(self):  # pragma: no cover - debugging aid
         return f'Run({self.text!r}, {self.fill})'
@@ -213,6 +222,8 @@ def sans_width(text, font_size, bold=False):
 
 def run_width(run, default_size, default_mono=False):
     size = run.size or default_size
+    if run.math is not None:
+        return math_metrics(run.math, size * MATH_INLINE_SCALE)[0]
     if run.font == MONO_FONT or (run.font is None and default_mono):
         return mono_width(run.text, size)
     return sans_width(run.text, size, run.bold)
@@ -239,8 +250,10 @@ def wrap_runs(runs, max_width, default_size, default_mono=False, hanging_indent=
         budget = max(max_width - hanging_indent, max_width * 0.4)
 
     for run in runs:
-        # split into words while keeping the spaces that follow them
-        for piece in re.findall(r'\S+\s*|\s+', run.text):
+        # split into words while keeping the spaces that follow them; an
+        # equation is a single word, since there is nowhere sane to break it
+        pieces = [run.text] if run.math is not None else re.findall(r'\S+\s*|\s+', run.text)
+        for piece in pieces:
             w = run_width(run.copy(piece), default_size, default_mono)
             if used + w > budget + WRAP_EPSILON and current:
                 # trailing space on a broken line is free, drop it
@@ -251,7 +264,7 @@ def wrap_runs(runs, max_width, default_size, default_mono=False, hanging_indent=
                     w = run_width(piece_run, default_size, default_mono)
                 else:
                     continue
-            if w > budget + WRAP_EPSILON and not current:
+            if w > budget + WRAP_EPSILON and not current and run.math is None:
                 # single token wider than the line: hard-break it
                 text = piece
                 while text:
@@ -350,9 +363,15 @@ def add_text_line(parent, x, y, runs, *, font=SANS_FONT, size=12, fill=BODY_COLO
     """Draw one line of text made of styled runs. Whitespace is preserved."""
     if isinstance(runs, str):
         runs = [Run(runs)]
-    runs = [r for r in runs if r.text]
+    runs = [r for r in runs if r.text or r.math is not None]
     if not runs:
         return None
+    if any(r.math is not None for r in runs):
+        # Equations are outlines, not glyphs, so the line has to be positioned
+        # by hand rather than left to the renderer's own advance.
+        return _add_line_with_math(parent, x, y, runs, font=font, size=size,
+                                   fill=fill, mono=mono, anchor=anchor,
+                                   opacity=opacity)
     base_font = MONO_FONT if mono else font
     text_el = _el(parent, 'text', x=round(x, 2), y=round(y, 2),
                   font_family=base_font, font_size=f'{size}px', fill=fill,
@@ -376,6 +395,36 @@ def add_text_line(parent, x, y, runs, *, font=SANS_FONT, size=12, fill=BODY_COLO
             tspan.set('font-size', f'{run.size}px')
         tspan.text = body
     return text_el
+
+
+def _add_line_with_math(parent, x, y, runs, *, font, size, fill, mono, anchor, opacity):
+    """Draw a line mixing text and typeset equations, advancing x by hand."""
+    widths = [run_width(run, size, mono) for run in runs]
+    if anchor == 'middle':
+        x -= sum(widths) / 2
+    elif anchor == 'end':
+        x -= sum(widths)
+    group = _el(parent, 'g', opacity=opacity)
+    cursor = x
+    batch = []
+
+    def flush():
+        nonlocal cursor, batch
+        if batch:
+            add_text_line(group, cursor, y, batch, font=font, size=size,
+                          fill=fill, mono=mono)
+            cursor += sum(run_width(run, size, mono) for run in batch)
+            batch = []
+
+    for run in runs:
+        if run.math is None:
+            batch.append(run)
+            continue
+        flush()
+        cursor += add_math(group, run.math, cursor, y,
+                           (run.size or size) * MATH_INLINE_SCALE, run.fill or fill)
+    flush()
+    return group
 
 
 # --------------------------------------------------------------------------
@@ -792,6 +841,197 @@ def prettify_latex(text):
 
 
 # --------------------------------------------------------------------------
+# Math: real TeX layout, drawn as outlines
+# --------------------------------------------------------------------------
+#
+# matplotlib's mathtext is a TeX layout engine with no TeX install behind it,
+# so rendering needs one wheel rather than a whole distribution. It hands back
+# glyph outlines, which is what keeps the SVG self-contained: an equation does
+# not depend on a math font being present wherever the page is opened. When
+# matplotlib is missing, or a snippet uses something mathtext does not know,
+# `prettify_latex` still covers it -- an equation never fails a render.
+
+MATH_FONTSET = 'cm'          # Computer Modern: the face a TeX-set book wears
+MATH_UNIT = 100.0            # every snippet is laid out once at this size
+MATH_INLINE_SCALE = 1.06     # inline math, against the surrounding text size
+MATH_DISPLAY_SCALE = 1.25    # display math, against the body size
+
+try:
+    import matplotlib
+
+    matplotlib.rcParams['mathtext.fontset'] = MATH_FONTSET
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.mathtext import MathTextParser
+    from matplotlib.path import Path as MplPath
+    from matplotlib.textpath import TextPath
+
+    _MATH_PROP = FontProperties(size=MATH_UNIT)
+    _MATH_PARSER = MathTextParser('path')
+    _MATH_SEGMENTS = {MplPath.MOVETO: ('M', 1), MplPath.LINETO: ('L', 1),
+                      MplPath.CURVE3: ('Q', 2), MplPath.CURVE4: ('C', 3)}
+except Exception:            # pragma: no cover - matplotlib is optional
+    _MATH_PARSER = None
+
+
+class MathArt:
+    """A TeX snippet laid out at MATH_UNIT, as one SVG path on a baseline.
+
+    The outline is already in SVG's y-down space with the baseline at y=0, so
+    drawing is a translate to the baseline plus a uniform scale to the wanted
+    font size.
+    """
+
+    __slots__ = ('d', 'width', 'height', 'depth')
+
+    def __init__(self, d, width, height, depth):
+        self.d = d                # SVG path data
+        self.width = width        # advance width, not the ink box
+        self.height = height      # ascent + depth
+        self.depth = depth        # how far below the baseline it reaches
+
+    @property
+    def ascent(self):
+        return self.height - self.depth
+
+
+def _path_data(path):
+    """A matplotlib Path as SVG path data, flipped into SVG's y-down space."""
+    out = []
+    for verts, code in path.iter_segments():
+        if code == MplPath.CLOSEPOLY:
+            out.append('Z')
+            continue
+        letter, count = _MATH_SEGMENTS[code]
+        # One decimal at MATH_UNIT is a thousandth of an em: far finer than any
+        # size an equation is drawn at, and a good deal less path data.
+        out.append(letter + ' '.join(f'{verts[2 * i]:.1f} {-verts[2 * i + 1]:.1f}'
+                                     for i in range(count)))
+    return ''.join(out)
+
+
+# mathtext has no \big family and no environments, so a snippet is rewritten
+# until it parses: first as written, then with sized delimiters turned into
+# auto-sized ones, then with the sizing dropped altogether.
+_ROW_PAD_RE = re.compile(r'(\\\\)\s*\[[^\]]*\]')
+_SIZED_DELIM_RE = re.compile(r'\\(?:bigg?|Bigg?)([lrm])?\s*(\\[A-Za-z]+|\\[{}|]|[()\[\]|.])')
+_OPEN_DELIMS = {'(', '[', r'\{', r'\langle', r'\lfloor', r'\lceil', r'\lvert', r'\lVert'}
+_CLOSE_DELIMS = {')', ']', r'\}', r'\rangle', r'\rfloor', r'\rceil', r'\rvert', r'\rVert'}
+
+
+def _pair_sized_delims(tex):
+    def replace(match):
+        side, delim = match.group(1), match.group(2)
+        if side == 'l' or (side is None and delim in _OPEN_DELIMS):
+            return r'\left' + delim
+        if side == 'r' or (side is None and delim in _CLOSE_DELIMS):
+            return r'\right' + delim
+        return delim
+    return _SIZED_DELIM_RE.sub(replace, tex)
+
+
+def _drop_sized_delims(tex):
+    return _SIZED_DELIM_RE.sub(lambda m: m.group(2), tex)
+
+
+# Row-stacked environments become \substack inside auto-sized delimiters:
+# mathtext knows both, so it sizes the braces and brackets itself.
+_ENV_RE = re.compile(r'\\begin\{([A-Za-z]+\*?)\}(.*?)\\end\{\1\}', re.S)
+_ENV_DELIMS = {
+    'cases': (r'\{', '.'),
+    'matrix': ('.', '.'), 'bmatrix': ('[', ']'), 'pmatrix': ('(', ')'),
+    'vmatrix': ('|', '|'), 'Vmatrix': (r'\|', r'\|'), 'Bmatrix': (r'\{', r'\}'),
+    'aligned': ('.', '.'), 'align': ('.', '.'), 'align*': ('.', '.'),
+    'split': ('.', '.'), 'gathered': ('.', '.'), 'gather': ('.', '.'),
+    'array': ('.', '.'),
+}
+
+
+def _expand_environments(tex):
+    """Rewrite \\begin{cases}/{bmatrix}/... into stacked rows mathtext can set."""
+    def replace(match):
+        name, body = match.group(1), match.group(2)
+        if name not in _ENV_DELIMS:
+            return match.group(0)
+        left, right = _ENV_DELIMS[name]
+        if name == 'array':                     # drop the column spec, keep the rows
+            body = re.sub(r'^\s*\{[^{}]*\}', '', body)
+        rows = [row.strip() for row in re.split(r'\\\\', body)]
+        # a lambda, so the replacement is taken literally rather than as a
+        # backreference template
+        rows = [re.sub(r'\s*&\s*', lambda _: r' \;\; ', row) for row in rows if row]
+        if not rows:
+            return ''
+        return r'\left' + left + r'\substack{' + r' \\ '.join(rows) + r'}\right' + right
+    previous = None
+    while previous != tex:                      # innermost environments first
+        previous, tex = tex, _ENV_RE.sub(replace, tex)
+    return tex
+
+
+_FRAC_RE = re.compile(r'\\frac(?![A-Za-z])')
+
+
+def _tex_variants(tex, display):
+    """The snippet, then progressively plainer rewrites of it."""
+    tex = _ROW_PAD_RE.sub(r'\1', tex.strip().strip('$').strip())
+    tex = ' '.join(tex.split())
+    if display:
+        # mathtext always sets \frac in text style; on its own line TeX would
+        # set it full size, which is what \dfrac asks for.
+        tex = _FRAC_RE.sub(r'\\dfrac', tex)
+    seen = []
+    for candidate in (tex, _expand_environments(tex),
+                      _pair_sized_delims(_expand_environments(tex)),
+                      _drop_sized_delims(_expand_environments(tex))):
+        if candidate and candidate not in seen:
+            seen.append(candidate)
+    return seen
+
+
+_MATH_CACHE = {}
+
+
+def render_math(latex, display=False):
+    """Lay a LaTeX snippet out at MATH_UNIT. Returns a MathArt, or None."""
+    if _MATH_PARSER is None or not latex.strip():
+        return None
+    key = (latex, display)
+    if key in _MATH_CACHE:
+        return _MATH_CACHE[key]
+    art = None
+    for candidate in _tex_variants(latex, display):
+        source = f'${candidate}$'
+        try:
+            parse = _MATH_PARSER.parse(source, dpi=72, prop=_MATH_PROP)
+            path = TextPath((0, 0), source, size=MATH_UNIT, prop=_MATH_PROP)
+        except Exception:
+            continue
+        data = _path_data(path)
+        if not data:
+            continue
+        art = MathArt(data, parse.width, parse.height, parse.depth)
+        break
+    _MATH_CACHE[key] = art
+    return art
+
+
+def math_metrics(art, size):
+    """(width, ascent, depth) of `art` drawn at `size`."""
+    scale = size / MATH_UNIT
+    return art.width * scale, art.ascent * scale, art.depth * scale
+
+
+def add_math(parent, art, x, baseline_y, size, fill):
+    """Draw `art` with its baseline on `baseline_y`. Returns its drawn width."""
+    scale = size / MATH_UNIT
+    group = _el(parent, 'g', fill=fill,
+                transform=f'translate({round(x, 2)} {round(baseline_y, 2)}) '
+                          f'scale({scale:.5f})')
+    _el(group, 'path', d=art.d)
+    return art.width * scale
+
+
+# --------------------------------------------------------------------------
 # Markdown
 # --------------------------------------------------------------------------
 
@@ -817,8 +1057,12 @@ def parse_inline(text, size, color=BODY_COLOR):
         if kind == 'code':
             runs.append(Run(body.strip('`'), GOLD_BROWN, font=MONO_FONT, size=size * 0.92, chip=True))
         elif kind == 'math':
-            runs.append(Run(prettify_latex(body.strip('$')), GOLD_BROWN, italic=True,
-                            font=MATH_FONT, size=size))
+            latex = body.strip('$')
+            # `text` is the unicode fallback either way: it is what wrapping
+            # measures against when there is no typeset art to measure.
+            art = render_math(latex)
+            runs.append(Run(prettify_latex(latex), GOLD_BROWN, italic=art is None,
+                            font=MATH_FONT, size=size, math=art))
         elif kind == 'bold':
             runs.append(Run(body.strip('*_'), color, bold=True, size=size))
         elif kind == 'italic':
@@ -983,10 +1227,22 @@ def _draw_wrapped(parent, runs, x, y, width, size, line_height=TEXT_LINE_HEIGHT,
     """Wrap and draw proportional text. Returns height."""
     lines = wrap_runs(runs, width, size, hanging_indent=hanging_indent)
     step = size * line_height
-    for i, (indent, line_runs) in enumerate(lines):
-        add_text_line(parent, x + indent, y + size * 0.95 + i * step, line_runs,
+    cursor = y
+    for indent, line_runs in lines:
+        # A line is normally `step` tall with the baseline 0.95em down; an
+        # equation taller than that pushes the line open rather than colliding
+        # with its neighbours.
+        ascent, descent = size * 0.95, step - size * 0.95
+        for run in line_runs:
+            if run.math is not None:
+                _, math_ascent, math_depth = math_metrics(
+                    run.math, (run.size or size) * MATH_INLINE_SCALE)
+                ascent = max(ascent, math_ascent)
+                descent = max(descent, math_depth)
+        add_text_line(parent, x + indent, cursor + ascent, line_runs,
                       size=size, font=SANS_FONT, fill=color)
-    return len(lines) * step
+        cursor += ascent + descent
+    return cursor - y
 
 
 _IMAGE_MIME = {'.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.gif': 'gif',
@@ -1129,12 +1385,23 @@ def render_markdown(parent, text, x, y, width, lexer, base_size=MARKDOWN_FONT_SI
 
         elif kind == 'math':
             cursor += 6
-            runs = [Run(prettify_latex(block['text']), GOLD_BROWN, italic=True,
-                        font=MATH_FONT, size=base_size * 1.1)]
-            add_text_line(parent, x + width / 2, cursor + base_size * 1.1, runs,
-                          size=base_size * 1.1, font=MATH_FONT, fill=GOLD_BROWN,
-                          anchor='middle')
-            cursor += base_size * 1.1 * 1.6 + 6
+            art = render_math(block['text'], display=True)
+            if art is None:
+                runs = [Run(prettify_latex(block['text']), GOLD_BROWN, italic=True,
+                            font=MATH_FONT, size=base_size * 1.1)]
+                add_text_line(parent, x + width / 2, cursor + base_size * 1.1, runs,
+                              size=base_size * 1.1, font=MATH_FONT, fill=GOLD_BROWN,
+                              anchor='middle')
+                cursor += base_size * 1.1 * 1.6 + 6
+            else:
+                math_size = base_size * MATH_DISPLAY_SCALE
+                art_width, ascent, depth = math_metrics(art, math_size)
+                if art_width > width:          # a long line shrinks to the column
+                    math_size *= width / art_width
+                    art_width, ascent, depth = math_metrics(art, math_size)
+                add_math(parent, art, x + (width - art_width) / 2, cursor + ascent,
+                         math_size, GOLD_BROWN)
+                cursor += ascent + depth + 12
 
         elif kind == 'quote':
             start = cursor

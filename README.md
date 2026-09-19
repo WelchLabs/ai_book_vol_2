@@ -63,6 +63,12 @@ The SVGs are self-contained (fonts declared as stacks, images embedded), sized t
 a fixed 900pt page, and colored from the Volume II palette, so they drop straight
 into the book layout.
 
+LaTeX in markdown cells — `$inline$` and `$$display$$` — is typeset for real, by
+matplotlib's mathtext, and embedded as outlines rather than text, so equations do
+not depend on a math font wherever the page is opened. Rendering therefore wants
+matplotlib installed; without it, equations fall back to a unicode approximation
+and everything else renders the same.
+
 Render locally with:
 
 ```
