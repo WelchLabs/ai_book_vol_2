@@ -21,15 +21,12 @@ import time
 from pathlib import Path
 
 DEFAULT_BASE_PATH = '/welch_labs/ai_book_vol_2/supporting_code'
-HASH_BLOCK = 4 * 1024 * 1024          # Dropbox content-hash block size
-SINGLE_SHOT_LIMIT = 140 * 1024 * 1024  # larger files go through an upload session
+HASH_BLOCK = 4 * 1024 * 1024
+SINGLE_SHOT_LIMIT = 140 * 1024 * 1024
 CHUNK_SIZE = 8 * 1024 * 1024
 UPLOAD_RETRIES = 3
 
 
-# --------------------------------------------------------------------------
-# Hashing and indexing
-# --------------------------------------------------------------------------
 
 def content_hash(path):
     """Dropbox content hash: sha256 over the sha256 of each 4 MiB block."""
@@ -72,7 +69,7 @@ def remote_index(dbx, base_path):
     except dropbox.exceptions.ApiError as exc:
         error = getattr(exc, 'error', None)
         if error is not None and error.is_path() and error.get_path().is_not_found():
-            return index                      # first run: the folder does not exist yet
+            return index
         raise
     while True:
         for entry in result.entries:
@@ -97,9 +94,6 @@ def plan_sync(local, remote):
     return new, changed, unchanged, remote_only
 
 
-# --------------------------------------------------------------------------
-# Transfer
-# --------------------------------------------------------------------------
 
 def _client():
     import dropbox
@@ -125,7 +119,7 @@ def _upload_one(dbx, local, remote):
     if size <= SINGLE_SHOT_LIMIT:
         dbx.files_upload(local.read_bytes(), remote, mode=mode, mute=True)
         return
-    with open(local, 'rb') as handle:                     # chunked session for big files
+    with open(local, 'rb') as handle:
         chunk = handle.read(CHUNK_SIZE)
         session = dbx.files_upload_session_start(chunk)
         cursor = dropbox.files.UploadSessionCursor(session_id=session.session_id,
@@ -181,9 +175,6 @@ def prune_entries(dbx, remote_only, dry_run=False):
     return deleted, failed
 
 
-# --------------------------------------------------------------------------
-# CLI
-# --------------------------------------------------------------------------
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Sync the build/ tree to Dropbox')

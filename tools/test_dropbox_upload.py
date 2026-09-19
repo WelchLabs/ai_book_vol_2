@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import dropbox_upload as d  # noqa: E402
+import dropbox_upload as d
 
 
 class FakeDropbox:
@@ -39,7 +39,7 @@ def test_content_hash_matches_dropbox_algorithm():
         assert d.content_hash(small) == hashlib.sha256(
             hashlib.sha256(b'<svg/>').digest()).hexdigest()
 
-        payload = b'x' * (d.HASH_BLOCK + 17)          # spans two blocks
+        payload = b'x' * (d.HASH_BLOCK + 17)
         big = Path(tmp) / 'big.bin'
         big.write_bytes(payload)
         expected = hashlib.sha256(
@@ -64,7 +64,7 @@ def test_local_index_maps_repo_layout_to_remote_paths():
         assert sorted(remote for _, remote, _ in index.values()) == [
             '/base/03-resnets/03_resnets/a.svg',
             '/base/03-resnets/03_resnets/images/b.png']
-        assert all(key == key.lower() for key in index)   # Dropbox is case-insensitive
+        assert all(key == key.lower() for key in index)
 
 
 def test_plan_sync_splits_new_changed_and_identical():
@@ -128,8 +128,8 @@ def test_check_mode_uploads_nothing_and_prune_is_opt_in():
             assert calls == [] and fake.deleted == []
 
             assert d.main(['--build-dir', tmp, '--base-path', '/base']) == 0
-            assert calls == ['/base/a.svg']          # new file uploaded
-            assert fake.deleted == []                # stale file left alone by default
+            assert calls == ['/base/a.svg']
+            assert fake.deleted == []
 
             calls.clear()
             assert d.main(['--build-dir', tmp, '--base-path', '/base', '--prune']) == 0
