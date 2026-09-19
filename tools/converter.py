@@ -1762,9 +1762,12 @@ def process_jupyter_notebook_with_png_extraction(notebook_path, output_path='not
 # --------------------------------------------------------------------------
 
 def discover_notebooks(chapters_dir):
+    # Chapters keep notebooks either in a notebooks/ subfolder or loose at the
+    # chapter root, so search the whole chapter rather than one fixed layout.
     chapters_dir = Path(chapters_dir)
-    return sorted(p for p in chapters_dir.glob('*/notebooks/*.ipynb')
-                  if '.ipynb_checkpoints' not in p.parts)
+    return sorted(p for p in chapters_dir.glob('*/**/*.ipynb')
+                  if not any(part.startswith('.')                  # .ipynb_checkpoints, etc
+                             for part in p.relative_to(chapters_dir).parts))
 
 
 def output_dir_for(notebook_path, chapters_dir, out_dir):
@@ -1804,7 +1807,7 @@ def render_all(chapters_dir, out_dir, **kwargs):
     chapters_dir = Path(chapters_dir)
     notebooks = discover_notebooks(chapters_dir)
     if not notebooks:
-        print(f'No notebooks found under {chapters_dir}/*/notebooks/*.ipynb')
+        print(f'No notebooks found under {chapters_dir}/*/**/*.ipynb')
     n_ok = n_failed = 0
     for notebook in notebooks:
         target = output_dir_for(notebook, chapters_dir, out_dir)
