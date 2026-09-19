@@ -1231,7 +1231,7 @@ def _draw_wrapped(parent, runs, x, y, width, size, line_height=TEXT_LINE_HEIGHT,
     for indent, line_runs in lines:
         # A line is normally `step` tall with the baseline 0.95em down; an
         # equation taller than that pushes the line open rather than colliding
-        # with its neighbours.
+        # with its neighbors.
         ascent, descent = size * 0.95, step - size * 0.95
         for run in line_runs:
             if run.math is not None:
