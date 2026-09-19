@@ -122,6 +122,18 @@ def test_math_is_typeset_when_mathtext_is_available():
     assert c.render_math(r'\nosuchcommand{x}') is None       # nonsense stays None
 
 
+def test_math_inside_emphasis_still_typesets():
+    for src, bold, italic in [(r'**bold $\theta$ here**', True, False),
+                              (r'*"quoted $\theta$ here"*', False, True)]:
+        runs = c.parse_inline(src, 10)
+        assert sum(r.text == '\u03b8' for r in runs) == 1, [r.text for r in runs]
+        assert all(r.bold is bold and r.italic is italic for r in runs), src
+        assert '$' not in ''.join(r.text for r in runs), src
+    # emphasis with no math still collapses to plain styled text
+    plain = c.parse_inline('*italic no math*', 10)
+    assert [r.text for r in plain] == ['italic no math'] and plain[0].italic
+
+
 def test_math_reaches_the_svg_and_still_wraps():
     cells = [md_cell('# Math\n\nInline $\\cos(x)$ here.\n\n$$\n\\cos(x+y)\n$$\n')]
     renderer = c.Renderer(notebook(cells))

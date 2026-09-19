@@ -1063,10 +1063,13 @@ def parse_inline(text, size, color=BODY_COLOR):
             art = render_math(latex)
             runs.append(Run(prettify_latex(latex), GOLD_BROWN, italic=art is None,
                             font=MATH_FONT, size=size, math=art))
-        elif kind == 'bold':
-            runs.append(Run(body.strip('*_'), color, bold=True, size=size))
-        elif kind == 'italic':
-            runs.append(Run(body.strip('*_'), color, italic=True, size=size))
+        elif kind in ('bold', 'italic'):
+            # Re-parse the emphasized span: an equation stays an equation when it
+            # is wrapped in ** or *, rather than falling through as literal '$x$'.
+            for run in parse_inline(body.strip('*_'), size, color):
+                run.bold = run.bold or kind == 'bold'
+                run.italic = run.italic or kind == 'italic'
+                runs.append(run)
         elif kind == 'link':
             label, _, url = body[1:].partition('](')
             runs.append(Run(label, SKY, size=size))
