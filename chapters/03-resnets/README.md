@@ -14,4 +14,15 @@ Connected video coming soon.
   - ResNets force a new understanding — the residual stream
   - Vision transformers need registers
 
-`train.py` is the training script behind the cached runs in `data/`.
+`train.py` is the training script behind the cached runs in `runs/`. It expects
+an ImageNet directory at `data/imagenet/` by default:
+
+```
+python train.py
+```
+
+You can override either location with relative paths, for example:
+
+```
+python train.py --data data/imagenet --out runs
+```

@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import converter as c  # noqa: E402
+import converter as c
 
 
 def code_cell(source, outputs=None, count=1):
@@ -111,15 +111,14 @@ def test_latex_prettifier():
 
 def test_math_is_typeset_when_mathtext_is_available():
     if c._MATH_PARSER is None:
-        return                                  # no matplotlib: fallback only
+        return
     art = c.render_math(r'\cos(x)')
     assert art is not None and art.d.startswith('M')
     assert art.width > 0 and art.ascent > 0
-    # \big/\Big and \begin{...} are TeX, not mathtext; both are rewritten
     assert c.render_math(r'\Big[ x \Big]') is not None
     assert c.render_math(r'\begin{cases} a & b \\ c & d \end{cases}') is not None
     assert c.render_math(r'\begin{bmatrix} a \\[6pt] b \end{bmatrix}') is not None
-    assert c.render_math(r'\nosuchcommand{x}') is None       # nonsense stays None
+    assert c.render_math(r'\nosuchcommand{x}') is None
 
 
 def test_math_inside_emphasis_still_typesets():
@@ -129,7 +128,6 @@ def test_math_inside_emphasis_still_typesets():
         assert sum(r.text == '\u03b8' for r in runs) == 1, [r.text for r in runs]
         assert all(r.bold is bold and r.italic is italic for r in runs), src
         assert '$' not in ''.join(r.text for r in runs), src
-    # emphasis with no math still collapses to plain styled text
     plain = c.parse_inline('*italic no math*', 10)
     assert [r.text for r in plain] == ['italic no math'] and plain[0].italic
 
@@ -141,10 +139,9 @@ def test_math_reaches_the_svg_and_still_wraps():
     root = ET.fromstring(xml[xml.index('<svg'):])
     paths = root.findall('.//{http://www.w3.org/2000/svg}path')
     if c._MATH_PARSER is None:
-        assert 'cos(x)' in xml                  # unicode fallback still shows
+        assert 'cos(x)' in xml
     else:
-        assert len(paths) >= 2, len(paths)      # one outline per equation
-    # an equation is one word: it is never broken across lines
+        assert len(paths) >= 2, len(paths)
     run = c.Run('cos(x)', math=c.render_math(r'\cos(x)'))
     lines = c.wrap_runs([c.Run('word ' * 40), run], 100, 12)
     assert sum(1 for _, rs in lines for r in rs if r.math is not None) == 1 or \
@@ -192,10 +189,10 @@ def test_end_to_end_render():
         first = (Path(tmp) / 'out' / names[0]).read_text(encoding='utf-8')
         root = ET.fromstring(first[first.index('<svg'):])
         assert root.get('width') == f'{c.PAGE_WIDTH}px'
-        assert 'xml:space="preserve"' in first          # indentation survives
-        assert '  indented' in first          # ... including in output text
+        assert 'xml:space="preserve"' in first
+        assert '  indented' in first
         second = (Path(tmp) / 'out' / names[1]).read_text(encoding='utf-8')
-        assert re.search(r'id="io\d+_r"', second)       # embedded SVG ids are namespaced
+        assert re.search(r'id="io\d+_r"', second)
         manifest = json.loads((Path(tmp) / 'out' / 'index.json').read_text())
         assert manifest['sections'] == names
 
@@ -203,8 +200,8 @@ def test_end_to_end_render():
 def test_discovery_finds_both_chapter_layouts():
     with tempfile.TemporaryDirectory() as tmp:
         chapters = Path(tmp) / 'chapters'
-        loose = chapters / '02-rl' / 'rl_1.ipynb'                  # the convention
-        nested = chapters / '07-grokking' / 'notebooks' / 'train.ipynb'  # still found
+        loose = chapters / '02-rl' / 'rl_1.ipynb'
+        nested = chapters / '07-grokking' / 'notebooks' / 'train.ipynb'
         hidden = chapters / '02-rl' / '.ipynb_checkpoints' / 'rl_1-checkpoint.ipynb'
         for path in (nested, loose, hidden):
             path.parent.mkdir(parents=True, exist_ok=True)
