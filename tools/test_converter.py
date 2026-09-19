@@ -191,14 +191,14 @@ def test_end_to_end_render():
 def test_discovery_finds_both_chapter_layouts():
     with tempfile.TemporaryDirectory() as tmp:
         chapters = Path(tmp) / 'chapters'
-        nested = chapters / '07-grokking' / 'notebooks' / 'train.ipynb'
-        loose = chapters / '02-rl' / 'rl_1.ipynb'
+        loose = chapters / '02-rl' / 'rl_1.ipynb'                  # the convention
+        nested = chapters / '07-grokking' / 'notebooks' / 'train.ipynb'  # still found
         hidden = chapters / '02-rl' / '.ipynb_checkpoints' / 'rl_1-checkpoint.ipynb'
         for path in (nested, loose, hidden):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('{}', encoding='utf-8')
         found = c.discover_notebooks(chapters)
-        assert found == [loose, nested], found          # loose chapter-root notebooks count too
+        assert found == [loose, nested], found
         assert c.output_dir_for(loose, chapters, 'build') == Path('build/02-rl/rl_1')
         assert c.output_dir_for(nested, chapters, 'build') == Path('build/07-grokking/train')
 

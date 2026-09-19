@@ -4,7 +4,7 @@ Connected video coming soon.
 
 ## Notebook Map
 
-- `notebooks/03_resnets.ipynb`
+- `03_resnets.ipynb`
   - Setup — imports, models & data, support methods
   - When deep learning stopped working
   - Following the data

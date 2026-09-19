@@ -1762,8 +1762,8 @@ def process_jupyter_notebook_with_png_extraction(notebook_path, output_path='not
 # --------------------------------------------------------------------------
 
 def discover_notebooks(chapters_dir):
-    # Chapters keep notebooks either in a notebooks/ subfolder or loose at the
-    # chapter root, so search the whole chapter rather than one fixed layout.
+    # Notebooks live at the chapter root. Search the whole chapter anyway, so a
+    # notebook tucked in a subfolder is still rendered instead of silently skipped.
     chapters_dir = Path(chapters_dir)
     return sorted(p for p in chapters_dir.glob('*/**/*.ipynb')
                   if not any(part.startswith('.')                  # .ipynb_checkpoints, etc
