@@ -26,3 +26,7 @@ You can override either location with relative paths, for example:
 ```
 python train.py --data data/imagenet --out runs
 ```
+
+If `runs/` isn't present locally, `03_resnets.ipynb` downloads it automatically
+from the [`WelchLabs/ai_book_vol_2_data`](https://huggingface.co/datasets/WelchLabs/ai_book_vol_2_data)
+dataset on Hugging Face.
