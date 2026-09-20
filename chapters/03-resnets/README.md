@@ -4,7 +4,7 @@ Connected video coming soon.
 
 ## Notebook Map
 
-- `notebooks/03_resnets.ipynb`
+- `03_resnets.ipynb`
   - Setup — imports, models & data, support methods
   - When deep learning stopped working
   - Following the data
@@ -14,4 +14,19 @@ Connected video coming soon.
   - ResNets force a new understanding — the residual stream
   - Vision transformers need registers
 
-`train.py` is the training script behind the cached runs in `data/`.
+`train.py` is the training script behind the cached runs in `runs/`. It expects
+an ImageNet directory at `data/imagenet/` by default:
+
+```
+python train.py
+```
+
+You can override either location with relative paths, for example:
+
+```
+python train.py --data data/imagenet --out runs
+```
+
+If `runs/` isn't present locally, `03_resnets.ipynb` downloads it automatically
+from the [`WelchLabs/ai_book_vol_2_data`](https://huggingface.co/datasets/WelchLabs/ai_book_vol_2_data)
+dataset on Hugging Face.

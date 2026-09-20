@@ -21,6 +21,7 @@ tqdm
 requests
 tabulate
 rich
+huggingface_hub
 
 # Typing / tensor helpers
 jaxtyping

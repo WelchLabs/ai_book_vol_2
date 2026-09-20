@@ -9,6 +9,8 @@ rendered section drops straight into the book layout. Design notes:
   * fonts are declared as stacks, so a machine without Menlo still gets a
     monospace face instead of silently falling back to a proportional one
   * colors come from the Volume II palette below, not from a Pygments theme
+  * LaTeX is typeset by matplotlib's mathtext and drawn as outlines, so an
+    equation looks the same everywhere and needs no math font installed
 
 CLI:
 
@@ -31,13 +33,10 @@ from pygments.util import ClassNotFound
 
 try:
     from PIL import Image
-except ImportError:  # image sizing falls back to declared/default dimensions
+except ImportError:
     Image = None
 
 
-# --------------------------------------------------------------------------
-# Palette (Guide to AI Vol II colors)
-# --------------------------------------------------------------------------
 
 CHILL_BROWN = '#948979'
 CHILL_BROWN_DARK = '#6B6456'
@@ -63,17 +62,14 @@ PINK = '#ed3a95'
 WHITE = '#ffffff'
 
 PAGE_BG = WHITE
-CODE_BG = PALE_TAN
+PALE_TAN_LIGHT = '#F8F3EA'
+CODE_BG = PALE_TAN_LIGHT
 CODE_BORDER = CHILL_BROWN
-# Jupyter tells input from output by prompt color: In is blue, Out is red.
-# Same convention, drawn in Vol II blue and brick rather than Jupyter's own.
 PROMPT_IN_COLOR = BLUE
 PROMPT_OUT_COLOR = BRICK
 BODY_COLOR = DARK_BROWN
 RULE_COLOR = FRESH_TAN
 
-# Syntax colors, keyed by Pygments token type. Lookups walk up the token
-# hierarchy, so listing a parent covers all of its children.
 TOKEN_STYLES = {
     Token: (DARK_BROWN, False, False),
     Token.Text: (DARK_BROWN, False, False),
@@ -105,25 +101,21 @@ TOKEN_STYLES = {
     Token.Generic.Emph: (DARK_BROWN, False, True),
     Token.Generic.Strong: (DARK_BROWN, True, False),
 }
-MAGIC_COLOR = DEEP_PURPLE      # %matplotlib, !pip install, ...
-STDERR_COLOR = '#8a5a4a'       # warnings: readable, not alarm-red
+MAGIC_COLOR = DEEP_PURPLE
+STDERR_COLOR = '#8a5a4a'
 TRACEBACK_COLOR = BRICK
-# Jupyter tints the whole stderr/traceback block rather than only its text.
 STDERR_BG = BRICK
 STDERR_BG_OPACITY = 0.07
 
-# --------------------------------------------------------------------------
-# Typography / layout
-# --------------------------------------------------------------------------
 
 MONO_FONT = "Menlo, 'DejaVu Sans Mono', Consolas, 'Courier New', monospace"
 SANS_FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif"
 MATH_FONT = "'STIX Two Math', 'Latin Modern Math', Georgia, 'Times New Roman', serif"
 
-MONO_ADVANCE = 0.6             # Menlo advance width, in em
+MONO_ADVANCE = 0.6
 PAGE_WIDTH = 900
 PAGE_MARGIN = 24
-PROMPT_GUTTER = 78             # space reserved for "In [12]:"
+PROMPT_GUTTER = 78
 CODE_FONT_SIZE = 12
 OUTPUT_FONT_SIZE = 11
 MARKDOWN_FONT_SIZE = 12.5
@@ -134,7 +126,7 @@ CODE_PAD_X = 12
 CODE_PAD_Y = 9
 CELL_SPACING = 18
 BLOCK_SPACING = 9
-MAX_OUTPUT_LINES = 60          # per output; longer output is elided
+MAX_OUTPUT_LINES = 60
 MAX_IMAGE_HEIGHT = 900
 
 XML_SPACE = '{http://www.w3.org/XML/1998/namespace}space'
@@ -144,14 +136,12 @@ XLINK_NS = 'http://www.w3.org/1999/xlink'
 
 ANSI_RE = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)')
 
-# matplotlib/IPython repr noise that adds nothing next to the figure itself
 REPR_NOISE_RE = re.compile(
     r'^(?:\[?<(?:Figure size [^>]*|matplotlib\.[^>]*|[\w.]+ object at 0x[0-9a-fA-F]+)>\]?'
     r'|Text\(.*\)'
     r'|\[?<[\w.]+\.[\w.]+ (?:object )?at 0x[0-9a-fA-F]+>\]?)$'
 )
 
-# Helvetica advance widths (per 1000 em) for proportional text measurement.
 _HELVETICA_WIDTHS = {
     ' ': 278, '!': 278, '"': 355, '#': 556, '$': 556, '%': 889, '&': 667, "'": 191,
     '(': 333, ')': 333, '*': 389, '+': 584, ',': 278, '-': 333, '.': 278, '/': 278,
@@ -170,16 +160,16 @@ _HELVETICA_WIDTHS.update(dict(zip(
      556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500])))
 
 
-WRAP_EPSILON = 0.5   # sub-pixel slack, so rounding never forces a break
+WRAP_EPSILON = 0.5
 
 
 class Run:
     """A styled span of text on one line."""
 
-    __slots__ = ('text', 'fill', 'bold', 'italic', 'font', 'size', 'chip')
+    __slots__ = ('text', 'fill', 'bold', 'italic', 'font', 'size', 'chip', 'math')
 
     def __init__(self, text, fill=None, bold=False, italic=False, font=None,
-                 size=None, chip=False):
+                 size=None, chip=False, math=None):
         self.text = text
         self.fill = fill
         self.bold = bold
@@ -187,17 +177,16 @@ class Run:
         self.font = font
         self.size = size
         self.chip = chip
+        self.math = math
 
     def copy(self, text):
-        return Run(text, self.fill, self.bold, self.italic, self.font, self.size, self.chip)
+        return Run(text, self.fill, self.bold, self.italic, self.font, self.size,
+                   self.chip, self.math)
 
-    def __repr__(self):  # pragma: no cover - debugging aid
+    def __repr__(self):
         return f'Run({self.text!r}, {self.fill})'
 
 
-# --------------------------------------------------------------------------
-# Measurement + wrapping
-# --------------------------------------------------------------------------
 
 def mono_width(text, font_size):
     return len(text) * font_size * MONO_ADVANCE
@@ -213,6 +202,8 @@ def sans_width(text, font_size, bold=False):
 
 def run_width(run, default_size, default_mono=False):
     size = run.size or default_size
+    if run.math is not None:
+        return math_metrics(run.math, size * MATH_INLINE_SCALE)[0]
     if run.font == MONO_FONT or (run.font is None and default_mono):
         return mono_width(run.text, size)
     return sans_width(run.text, size, run.bold)
@@ -239,11 +230,10 @@ def wrap_runs(runs, max_width, default_size, default_mono=False, hanging_indent=
         budget = max(max_width - hanging_indent, max_width * 0.4)
 
     for run in runs:
-        # split into words while keeping the spaces that follow them
-        for piece in re.findall(r'\S+\s*|\s+', run.text):
+        pieces = [run.text] if run.math is not None else re.findall(r'\S+\s*|\s+', run.text)
+        for piece in pieces:
             w = run_width(run.copy(piece), default_size, default_mono)
             if used + w > budget + WRAP_EPSILON and current:
-                # trailing space on a broken line is free, drop it
                 stripped = piece.rstrip()
                 if stripped:
                     flush()
@@ -251,8 +241,7 @@ def wrap_runs(runs, max_width, default_size, default_mono=False, hanging_indent=
                     w = run_width(piece_run, default_size, default_mono)
                 else:
                     continue
-            if w > budget + WRAP_EPSILON and not current:
-                # single token wider than the line: hard-break it
+            if w > budget + WRAP_EPSILON and not current and run.math is None:
                 text = piece
                 while text:
                     per_char = run_width(run.copy(text), default_size, default_mono) / max(len(text), 1)
@@ -309,9 +298,6 @@ def wrap_code_lines(lines, max_chars):
     return out
 
 
-# --------------------------------------------------------------------------
-# SVG primitives
-# --------------------------------------------------------------------------
 
 def _el(parent, tag, **attrs):
     el = ET.SubElement(parent, tag) if parent is not None else ET.Element(tag)
@@ -350,9 +336,13 @@ def add_text_line(parent, x, y, runs, *, font=SANS_FONT, size=12, fill=BODY_COLO
     """Draw one line of text made of styled runs. Whitespace is preserved."""
     if isinstance(runs, str):
         runs = [Run(runs)]
-    runs = [r for r in runs if r.text]
+    runs = [r for r in runs if r.text or r.math is not None]
     if not runs:
         return None
+    if any(r.math is not None for r in runs):
+        return _add_line_with_math(parent, x, y, runs, font=font, size=size,
+                                   fill=fill, mono=mono, anchor=anchor,
+                                   opacity=opacity)
     base_font = MONO_FONT if mono else font
     text_el = _el(parent, 'text', x=round(x, 2), y=round(y, 2),
                   font_family=base_font, font_size=f'{size}px', fill=fill,
@@ -378,9 +368,36 @@ def add_text_line(parent, x, y, runs, *, font=SANS_FONT, size=12, fill=BODY_COLO
     return text_el
 
 
-# --------------------------------------------------------------------------
-# Notebook parsing
-# --------------------------------------------------------------------------
+def _add_line_with_math(parent, x, y, runs, *, font, size, fill, mono, anchor, opacity):
+    """Draw a line mixing text and typeset equations, advancing x by hand."""
+    widths = [run_width(run, size, mono) for run in runs]
+    if anchor == 'middle':
+        x -= sum(widths) / 2
+    elif anchor == 'end':
+        x -= sum(widths)
+    group = _el(parent, 'g', opacity=opacity)
+    cursor = x
+    batch = []
+
+    def flush():
+        nonlocal cursor, batch
+        if batch:
+            add_text_line(group, cursor, y, batch, font=font, size=size,
+                          fill=fill, mono=mono)
+            cursor += sum(run_width(run, size, mono) for run in batch)
+            batch = []
+
+    for run in runs:
+        if run.math is None:
+            batch.append(run)
+            continue
+        flush()
+        cursor += add_math(group, run.math, cursor, y,
+                           (run.size or size) * MATH_INLINE_SCALE, run.fill or fill)
+    flush()
+    return group
+
+
 
 def _joined(value):
     if isinstance(value, list):
@@ -431,7 +448,6 @@ def extract_outputs(cell, keep_reprs=False):
 
         data = output.get('data', {})
         is_result = otype == 'execute_result'
-        # richest representation wins, exactly like the notebook front end
         if 'image/svg+xml' in data:
             items.append({'kind': 'image', 'format': 'svg',
                           'data': _joined(data['image/svg+xml']),
@@ -455,7 +471,7 @@ def extract_outputs(cell, keep_reprs=False):
 def cell_source(cell):
     source = cell.get('source')
     if source is None:
-        source = cell.get('input', '')      # nbformat 3
+        source = cell.get('input', '')
     return _joined(source).strip('\n')
 
 
@@ -475,9 +491,6 @@ def notebook_lexer(notebook):
         return TextLexer(stripnl=False, ensurenl=False)
 
 
-# --------------------------------------------------------------------------
-# Code rendering
-# --------------------------------------------------------------------------
 
 def _token_style(ttype):
     while ttype is not None:
@@ -492,7 +505,7 @@ def lex_code_lines(code, lexer):
     lines = [[]]
     try:
         tokens = list(lexer.get_tokens(code))
-    except Exception:  # a lexer blowing up must not lose the source
+    except Exception:
         tokens = [(Token.Text, code)]
     for ttype, value in tokens:
         fill, bold, italic = _token_style(ttype)
@@ -504,7 +517,6 @@ def lex_code_lines(code, lexer):
                 lines[-1].append(Run(part.replace('\t', '    '), fill, bold, italic))
     while len(lines) > 1 and not any(r.text.strip() for r in lines[-1]):
         lines.pop()
-    # IPython magics and shell escapes are not Python; recolor whole line
     for runs in lines:
         text = ''.join(r.text for r in runs).lstrip()
         if text[:1] in ('%', '!') or text[:2] == '%%':
@@ -525,7 +537,6 @@ def render_code_block(parent, code, x, y, width, lexer, font_size=CODE_FONT_SIZE
     height = 2 * CODE_PAD_Y + (len(wrapped) - 1) * step + font_size * 1.2
 
     if background:
-        # Jupyter's input cell is a flat, square-cornered, fully opaque box.
         add_rect(parent, x, y, width, height, CODE_BG,
                  stroke=CODE_BORDER, stroke_opacity=0.45)
     baseline = y + CODE_PAD_Y + font_size * 0.95
@@ -578,9 +589,6 @@ def render_output_text(parent, text, x, y, width, font_size=OUTPUT_FONT_SIZE,
     return height
 
 
-# --------------------------------------------------------------------------
-# Images
-# --------------------------------------------------------------------------
 
 _LENGTH_RE = re.compile(r'^\s*([0-9.]+)\s*(px|pt|pc|in|cm|mm|em|ex|%)?\s*$')
 _UNIT_SCALE = {None: 1.0, 'px': 1.0, 'pt': 96 / 72, 'pc': 16.0, 'in': 96.0,
@@ -695,7 +703,7 @@ def render_image(parent, item, x, y, max_width, index='o0_'):
         if Image is not None:
             return _render_broken_image(parent, x, y, max_width,
                                         f'{fmt.upper()} output could not be decoded')
-        size = (max_width, max_width * 0.6)   # no Pillow: trust the data, guess the box
+        size = (max_width, max_width * 0.6)
     width, height = _fit(size, max_width)
     img = _el(parent, 'image', x=round(x, 2), y=round(y, 2),
               width=round(width, 2), height=round(height, 2),
@@ -725,9 +733,6 @@ def _render_broken_image(parent, x, y, width, message):
     return height
 
 
-# --------------------------------------------------------------------------
-# Light LaTeX prettifying (no TeX engine; just enough for book prose)
-# --------------------------------------------------------------------------
 
 _GREEK = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon', 'zeta', 'eta',
           'theta', 'vartheta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'pi',
@@ -778,7 +783,7 @@ def prettify_latex(text):
         body = match.group(1) if match.group(1) is not None else match.group(2)
         return _script(body, _SUBSCRIPTS) or f'_{body}'
 
-    for _ in range(3):   # innermost braces resolve first, so repeat for nesting
+    for _ in range(3):
         previous = out
         out = re.sub(r'\^\{([^{}]*)\}|\^(\w)', _sup, out)
         out = re.sub(r'_\{([^{}]*)\}|_(\w)', _sub, out)
@@ -786,14 +791,181 @@ def prettify_latex(text):
         out = re.sub(r'\\sqrt\s*\{([^{}]*)\}', '\u221a(\\1)', out)
         if out == previous:
             break
-    out = re.sub(r'\\([A-Za-z]+)', r'\1', out)       # unknown commands: drop the slash
+    out = re.sub(r'\\([A-Za-z]+)', r'\1', out)
     out = out.replace('\\', '').replace('{', '').replace('}', '')
     return re.sub(r'  +', ' ', out).strip()
 
 
-# --------------------------------------------------------------------------
-# Markdown
-# --------------------------------------------------------------------------
+
+MATH_FONTSET = 'cm'
+MATH_UNIT = 100.0
+MATH_INLINE_SCALE = 1.06
+MATH_DISPLAY_SCALE = 1.25
+
+try:
+    import matplotlib
+
+    matplotlib.rcParams['mathtext.fontset'] = MATH_FONTSET
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.mathtext import MathTextParser
+    from matplotlib.path import Path as MplPath
+    from matplotlib.textpath import TextPath
+
+    _MATH_PROP = FontProperties(size=MATH_UNIT)
+    _MATH_PARSER = MathTextParser('path')
+    _MATH_SEGMENTS = {MplPath.MOVETO: ('M', 1), MplPath.LINETO: ('L', 1),
+                      MplPath.CURVE3: ('Q', 2), MplPath.CURVE4: ('C', 3)}
+except Exception:
+    _MATH_PARSER = None
+
+
+class MathArt:
+    """A TeX snippet laid out at MATH_UNIT, as one SVG path on a baseline.
+
+    The outline is already in SVG's y-down space with the baseline at y=0, so
+    drawing is a translate to the baseline plus a uniform scale to the wanted
+    font size.
+    """
+
+    __slots__ = ('d', 'width', 'height', 'depth')
+
+    def __init__(self, d, width, height, depth):
+        self.d = d
+        self.width = width
+        self.height = height
+        self.depth = depth
+
+    @property
+    def ascent(self):
+        return self.height - self.depth
+
+
+def _path_data(path):
+    """A matplotlib Path as SVG path data, flipped into SVG's y-down space."""
+    out = []
+    for verts, code in path.iter_segments():
+        if code == MplPath.CLOSEPOLY:
+            out.append('Z')
+            continue
+        letter, count = _MATH_SEGMENTS[code]
+        out.append(letter + ' '.join(f'{verts[2 * i]:.1f} {-verts[2 * i + 1]:.1f}'
+                                     for i in range(count)))
+    return ''.join(out)
+
+
+_ROW_PAD_RE = re.compile(r'(\\\\)\s*\[[^\]]*\]')
+_SIZED_DELIM_RE = re.compile(r'\\(?:bigg?|Bigg?)([lrm])?\s*(\\[A-Za-z]+|\\[{}|]|[()\[\]|.])')
+_OPEN_DELIMS = {'(', '[', r'\{', r'\langle', r'\lfloor', r'\lceil', r'\lvert', r'\lVert'}
+_CLOSE_DELIMS = {')', ']', r'\}', r'\rangle', r'\rfloor', r'\rceil', r'\rvert', r'\rVert'}
+
+
+def _pair_sized_delims(tex):
+    def replace(match):
+        side, delim = match.group(1), match.group(2)
+        if side == 'l' or (side is None and delim in _OPEN_DELIMS):
+            return r'\left' + delim
+        if side == 'r' or (side is None and delim in _CLOSE_DELIMS):
+            return r'\right' + delim
+        return delim
+    return _SIZED_DELIM_RE.sub(replace, tex)
+
+
+def _drop_sized_delims(tex):
+    return _SIZED_DELIM_RE.sub(lambda m: m.group(2), tex)
+
+
+_ENV_RE = re.compile(r'\\begin\{([A-Za-z]+\*?)\}(.*?)\\end\{\1\}', re.S)
+_ENV_DELIMS = {
+    'cases': (r'\{', '.'),
+    'matrix': ('.', '.'), 'bmatrix': ('[', ']'), 'pmatrix': ('(', ')'),
+    'vmatrix': ('|', '|'), 'Vmatrix': (r'\|', r'\|'), 'Bmatrix': (r'\{', r'\}'),
+    'aligned': ('.', '.'), 'align': ('.', '.'), 'align*': ('.', '.'),
+    'split': ('.', '.'), 'gathered': ('.', '.'), 'gather': ('.', '.'),
+    'array': ('.', '.'),
+}
+
+
+def _expand_environments(tex):
+    """Rewrite \\begin{cases}/{bmatrix}/... into stacked rows mathtext can set."""
+    def replace(match):
+        name, body = match.group(1), match.group(2)
+        if name not in _ENV_DELIMS:
+            return match.group(0)
+        left, right = _ENV_DELIMS[name]
+        if name == 'array':
+            body = re.sub(r'^\s*\{[^{}]*\}', '', body)
+        rows = [row.strip() for row in re.split(r'\\\\', body)]
+        rows = [re.sub(r'\s*&\s*', lambda _: r' \;\; ', row) for row in rows if row]
+        if not rows:
+            return ''
+        return r'\left' + left + r'\substack{' + r' \\ '.join(rows) + r'}\right' + right
+    previous = None
+    while previous != tex:
+        previous, tex = tex, _ENV_RE.sub(replace, tex)
+    return tex
+
+
+_FRAC_RE = re.compile(r'\\frac(?![A-Za-z])')
+
+
+def _tex_variants(tex, display):
+    """The snippet, then progressively plainer rewrites of it."""
+    tex = _ROW_PAD_RE.sub(r'\1', tex.strip().strip('$').strip())
+    tex = ' '.join(tex.split())
+    if display:
+        tex = _FRAC_RE.sub(r'\\dfrac', tex)
+    seen = []
+    for candidate in (tex, _expand_environments(tex),
+                      _pair_sized_delims(_expand_environments(tex)),
+                      _drop_sized_delims(_expand_environments(tex))):
+        if candidate and candidate not in seen:
+            seen.append(candidate)
+    return seen
+
+
+_MATH_CACHE = {}
+
+
+def render_math(latex, display=False):
+    """Lay a LaTeX snippet out at MATH_UNIT. Returns a MathArt, or None."""
+    if _MATH_PARSER is None or not latex.strip():
+        return None
+    key = (latex, display)
+    if key in _MATH_CACHE:
+        return _MATH_CACHE[key]
+    art = None
+    for candidate in _tex_variants(latex, display):
+        source = f'${candidate}$'
+        try:
+            parse = _MATH_PARSER.parse(source, dpi=72, prop=_MATH_PROP)
+            path = TextPath((0, 0), source, size=MATH_UNIT, prop=_MATH_PROP)
+        except Exception:
+            continue
+        data = _path_data(path)
+        if not data:
+            continue
+        art = MathArt(data, parse.width, parse.height, parse.depth)
+        break
+    _MATH_CACHE[key] = art
+    return art
+
+
+def math_metrics(art, size):
+    """(width, ascent, depth) of `art` drawn at `size`."""
+    scale = size / MATH_UNIT
+    return art.width * scale, art.ascent * scale, art.depth * scale
+
+
+def add_math(parent, art, x, baseline_y, size, fill):
+    """Draw `art` with its baseline on `baseline_y`. Returns its drawn width."""
+    scale = size / MATH_UNIT
+    group = _el(parent, 'g', fill=fill,
+                transform=f'translate({round(x, 2)} {round(baseline_y, 2)}) '
+                          f'scale({scale:.5f})')
+    _el(group, 'path', d=art.d)
+    return art.width * scale
+
+
 
 INLINE_RE = re.compile(
     r'(?P<code>`+[^`]+`+)'
@@ -817,12 +989,15 @@ def parse_inline(text, size, color=BODY_COLOR):
         if kind == 'code':
             runs.append(Run(body.strip('`'), GOLD_BROWN, font=MONO_FONT, size=size * 0.92, chip=True))
         elif kind == 'math':
-            runs.append(Run(prettify_latex(body.strip('$')), GOLD_BROWN, italic=True,
-                            font=MATH_FONT, size=size))
-        elif kind == 'bold':
-            runs.append(Run(body.strip('*_'), color, bold=True, size=size))
-        elif kind == 'italic':
-            runs.append(Run(body.strip('*_'), color, italic=True, size=size))
+            latex = body.strip('$')
+            art = render_math(latex)
+            runs.append(Run(prettify_latex(latex), GOLD_BROWN, italic=art is None,
+                            font=MATH_FONT, size=size, math=art))
+        elif kind in ('bold', 'italic'):
+            for run in parse_inline(body.strip('*_'), size, color):
+                run.bold = run.bold or kind == 'bold'
+                run.italic = run.italic or kind == 'italic'
+                runs.append(run)
         elif kind == 'link':
             label, _, url = body[1:].partition('](')
             runs.append(Run(label, SKY, size=size))
@@ -936,7 +1111,6 @@ def parse_markdown_blocks(text):
             marker = '•' if bullet else f'{match.group(2)}.'
             body = [match.group(3).strip()]
             i += 1
-            # fold continuation lines into the item
             while i < len(lines):
                 nxt = lines[i]
                 if not nxt.strip():
@@ -983,10 +1157,19 @@ def _draw_wrapped(parent, runs, x, y, width, size, line_height=TEXT_LINE_HEIGHT,
     """Wrap and draw proportional text. Returns height."""
     lines = wrap_runs(runs, width, size, hanging_indent=hanging_indent)
     step = size * line_height
-    for i, (indent, line_runs) in enumerate(lines):
-        add_text_line(parent, x + indent, y + size * 0.95 + i * step, line_runs,
+    cursor = y
+    for indent, line_runs in lines:
+        ascent, descent = size * 0.95, step - size * 0.95
+        for run in line_runs:
+            if run.math is not None:
+                _, math_ascent, math_depth = math_metrics(
+                    run.math, (run.size or size) * MATH_INLINE_SCALE)
+                ascent = max(ascent, math_ascent)
+                descent = max(descent, math_depth)
+        add_text_line(parent, x + indent, cursor + ascent, line_runs,
                       size=size, font=SANS_FONT, fill=color)
-    return len(lines) * step
+        cursor += ascent + descent
+    return cursor - y
 
 
 _IMAGE_MIME = {'.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.gif': 'gif',
@@ -1003,7 +1186,7 @@ def resolve_markdown_image(src, attachments, base_dir):
                     'data': _joined(payload) if fmt == 'svg' else re.sub(r'\s+', '', _joined(payload))}
         return None
     if re.match(r'^[a-z]+://', src) or src.startswith('//'):
-        return None                                    # remote: nothing to embed
+        return None
     if base_dir is None:
         return None
     path = (Path(base_dir) / src).resolve()
@@ -1080,7 +1263,7 @@ def render_markdown(parent, text, x, y, width, lexer, base_size=MARKDOWN_FONT_SI
     for block in parse_markdown_blocks(text):
         kind = block['type']
         if kind == 'hr' and after_rule:
-            continue                      # '---' right under a heading we already ruled
+            continue
         after_rule = False
 
         if kind == 'heading':
@@ -1129,12 +1312,23 @@ def render_markdown(parent, text, x, y, width, lexer, base_size=MARKDOWN_FONT_SI
 
         elif kind == 'math':
             cursor += 6
-            runs = [Run(prettify_latex(block['text']), GOLD_BROWN, italic=True,
-                        font=MATH_FONT, size=base_size * 1.1)]
-            add_text_line(parent, x + width / 2, cursor + base_size * 1.1, runs,
-                          size=base_size * 1.1, font=MATH_FONT, fill=GOLD_BROWN,
-                          anchor='middle')
-            cursor += base_size * 1.1 * 1.6 + 6
+            art = render_math(block['text'], display=True)
+            if art is None:
+                runs = [Run(prettify_latex(block['text']), GOLD_BROWN, italic=True,
+                            font=MATH_FONT, size=base_size * 1.1)]
+                add_text_line(parent, x + width / 2, cursor + base_size * 1.1, runs,
+                              size=base_size * 1.1, font=MATH_FONT, fill=GOLD_BROWN,
+                              anchor='middle')
+                cursor += base_size * 1.1 * 1.6 + 6
+            else:
+                math_size = base_size * MATH_DISPLAY_SCALE
+                art_width, ascent, depth = math_metrics(art, math_size)
+                if art_width > width:
+                    math_size *= width / art_width
+                    art_width, ascent, depth = math_metrics(art, math_size)
+                add_math(parent, art, x + (width - art_width) / 2, cursor + ascent,
+                         math_size, GOLD_BROWN)
+                cursor += ascent + depth + 12
 
         elif kind == 'quote':
             start = cursor
@@ -1177,9 +1371,6 @@ def render_markdown(parent, text, x, y, width, lexer, base_size=MARKDOWN_FONT_SI
     return cursor - y
 
 
-# --------------------------------------------------------------------------
-# Cell rendering
-# --------------------------------------------------------------------------
 
 class Renderer:
     def __init__(self, notebook, width=PAGE_WIDTH, font_size=CODE_FONT_SIZE,
@@ -1199,7 +1390,6 @@ class Renderer:
         self.content_width = width - self.content_x - self.margin
         self._image_index = 0
 
-    # -- prompts ----------------------------------------------------------
     def _prompt(self, parent, label, y, size, color=PROMPT_IN_COLOR):
         """Draw one right-aligned `In [n]:` / `Out[n]:` prompt in the gutter."""
         if not self.show_prompts:
@@ -1207,7 +1397,6 @@ class Renderer:
         add_text_line(parent, self.content_x - 12, y, [Run(label, color)],
                       size=size * 0.92, mono=True, fill=color, anchor='end')
 
-    # -- cells ------------------------------------------------------------
     def render_cell(self, parent, cell, y):
         cell_type = cell.get('cell_type')
         if cell_type == 'markdown':
@@ -1255,8 +1444,6 @@ class Renderer:
                     stderr = item.get('stream') == 'stderr'
                     color = STDERR_COLOR if stderr else BODY_COLOR
                     if stderr:
-                        # Jupyter tints the stderr block across the full cell
-                        # width and insets the text, same as the input box.
                         band = _el(group, 'g')
                         height = render_output_text(
                             band, item['content'], self.content_x + CODE_PAD_X,
@@ -1293,7 +1480,6 @@ class Renderer:
 
         return cursor - y + CELL_SPACING
 
-    # -- documents --------------------------------------------------------
     def render_cells(self, cells, output_path):
         svg = ET.Element('svg')
         svg.set('xmlns', SVG_NS)
@@ -1305,7 +1491,7 @@ class Renderer:
         for index, cell in enumerate(cells):
             try:
                 height = self.render_cell(svg, cell, cursor)
-            except Exception as exc:  # one bad cell must not lose the notebook
+            except Exception as exc:
                 height = _render_broken_image(
                     svg, self.content_x, cursor, self.content_width,
                     f'cell {index} failed to render: {exc}') + CELL_SPACING
@@ -1330,9 +1516,6 @@ class Renderer:
         return xml
 
 
-# --------------------------------------------------------------------------
-# Sectioning
-# --------------------------------------------------------------------------
 
 def _heading_level(cell):
     """Top heading level of a markdown cell, ignoring fenced code."""
@@ -1386,9 +1569,6 @@ def split_sections(cells, max_level=2):
     return sections
 
 
-# --------------------------------------------------------------------------
-# Image extraction
-# --------------------------------------------------------------------------
 
 def extract_and_save_output_images(notebook_path, output_dir='output_images', image_prefix='img'):
     """Write every raster/SVG output to its own file. Returns the paths."""
@@ -1409,14 +1589,14 @@ def extract_and_save_output_images(notebook_path, output_dir='output_images', im
                 if 'image/png' in data:
                     payload = base64.b64decode(re.sub(r'\s+', '', _joined(data['image/png'])))
                     path = out / f'{image_prefix}_{counter:03d}_cell{cell_idx:02d}.png'
-                    path.write_bytes(payload)          # keep the original bytes
+                    path.write_bytes(payload)
                 elif 'image/jpeg' in data:
                     payload = base64.b64decode(re.sub(r'\s+', '', _joined(data['image/jpeg'])))
                     path = out / f'{image_prefix}_{counter:03d}_cell{cell_idx:02d}.jpg'
                     path.write_bytes(payload)
                 elif 'image/svg+xml' in data:
                     payload = _joined(data['image/svg+xml'])
-                    ET.fromstring(_strip_doctype(payload))   # skip unparseable SVG
+                    ET.fromstring(_strip_doctype(payload))
                     path = out / f'{image_prefix}_{counter:03d}_cell{cell_idx:02d}.svg'
                     path.write_text(payload, encoding='utf-8')
                 else:
@@ -1429,14 +1609,11 @@ def extract_and_save_output_images(notebook_path, output_dir='output_images', im
     return saved
 
 
-# --------------------------------------------------------------------------
-# Notebook entry points
-# --------------------------------------------------------------------------
 
 def load_notebook(notebook_path):
     with open(notebook_path, 'r', encoding='utf-8') as f:
         notebook = json.load(f)
-    if 'cells' not in notebook and 'worksheets' in notebook:   # nbformat 3
+    if 'cells' not in notebook and 'worksheets' in notebook:
         notebook['cells'] = [cell for sheet in notebook['worksheets']
                              for cell in sheet.get('cells', [])]
     return notebook
@@ -1490,14 +1667,12 @@ def process_jupyter_notebook_with_png_extraction(notebook_path, output_path='not
     return result
 
 
-# --------------------------------------------------------------------------
-# Batch rendering
-# --------------------------------------------------------------------------
 
 def discover_notebooks(chapters_dir):
     chapters_dir = Path(chapters_dir)
-    return sorted(p for p in chapters_dir.glob('*/notebooks/*.ipynb')
-                  if '.ipynb_checkpoints' not in p.parts)
+    return sorted(p for p in chapters_dir.glob('*/**/*.ipynb')
+                  if not any(part.startswith('.')
+                             for part in p.relative_to(chapters_dir).parts))
 
 
 def output_dir_for(notebook_path, chapters_dir, out_dir):
@@ -1537,7 +1712,7 @@ def render_all(chapters_dir, out_dir, **kwargs):
     chapters_dir = Path(chapters_dir)
     notebooks = discover_notebooks(chapters_dir)
     if not notebooks:
-        print(f'No notebooks found under {chapters_dir}/*/notebooks/*.ipynb')
+        print(f'No notebooks found under {chapters_dir}/*/**/*.ipynb')
     n_ok = n_failed = 0
     for notebook in notebooks:
         target = output_dir_for(notebook, chapters_dir, out_dir)
@@ -1559,7 +1734,7 @@ def main(argv=None):
     parser.add_argument('--notebook', help='render a single notebook instead of every chapter')
     parser.add_argument('--width', type=int, default=PAGE_WIDTH, help='page width in SVG units')
     parser.add_argument('--max-width', type=int, dest='width',
-                        help=argparse.SUPPRESS)  # back-compat alias for --width
+                        help=argparse.SUPPRESS)
     parser.add_argument('--font-size', type=float, default=CODE_FONT_SIZE)
     parser.add_argument('--section-level', type=int, default=2,
                         help='split into files at headings up to this level (0 = single file)')

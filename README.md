@@ -8,7 +8,7 @@ Code and notebooks for Volume 2, organized by chapter so you can read a topic an
 pip install -r requirements.txt
 ```
 
-Then open a chapter's `notebooks/` folder and run the notebooks there.
+Then open a chapter folder and run the notebooks there.
 
 ## Chapters
 
@@ -30,8 +30,8 @@ Every chapter folder has the same shape:
 ```
 chapters/<NN>-<topic>/
   README.md      chapter notes and notebook map
-  notebooks/     the runnable notebooks
-  data/          chapter data, loaded as ../data/ from a notebook
+  *.ipynb        the runnable notebooks, at the chapter root
+  data/          chapter data, loaded as data/ from a notebook
 ```
 
 Downloaded and generated data is gitignored, so `data/` stays in the repo but large artifacts are not committed.
@@ -46,9 +46,8 @@ The PyTorch notebooks (ResNets, Grokking) will not run there — PyTorch is not 
 
 On every push to `main`, CI re-renders **every** notebook with
 `tools/converter.py` and uploads the result to Dropbox — not just the notebooks
-that changed, so a renderer tweak lands everywhere at once. Rendering only
-discovers notebooks at `chapters/*/notebooks/*.ipynb` — a notebook placed
-anywhere else is silently skipped.
+that changed, so a renderer tweak lands everywhere at once. Every `.ipynb`
+under a chapter folder is discovered and rendered.
 
 Each notebook becomes one folder:
 
@@ -63,11 +62,17 @@ The SVGs are self-contained (fonts declared as stacks, images embedded), sized t
 a fixed 900pt page, and colored from the Volume II palette, so they drop straight
 into the book layout.
 
+LaTeX in markdown cells — `$inline$` and `$$display$$` — is typeset for real, by
+matplotlib's mathtext, and embedded as outlines rather than text, so equations do
+not depend on a math font wherever the page is opened. Rendering therefore wants
+matplotlib installed; without it, equations fall back to a unicode approximation
+and everything else renders the same.
+
 Render locally with:
 
 ```
 python tools/converter.py --out-dir build             # every chapter
-python tools/converter.py --notebook chapters/03-resnets/notebooks/03_resnets.ipynb --out-dir build
+python tools/converter.py --notebook chapters/03-resnets/03_resnets.ipynb --out-dir build
 ```
 
 Useful flags: `--width` (page width), `--font-size`, `--section-level 0` (one SVG

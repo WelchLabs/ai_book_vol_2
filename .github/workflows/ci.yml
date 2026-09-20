@@ -1,7 +1,5 @@
 name: ci
 
-# Every push to main re-renders every notebook from scratch, not just the ones
-# that changed, so a tweak to the renderer or a chapter README lands everywhere.
 on:
   push:
     branches: [main]
@@ -20,7 +18,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install render + upload deps
-        run: pip install pygments pillow dropbox
+        run: pip install pygments pillow matplotlib dropbox
 
       - name: Tooling self-tests
         run: |
@@ -40,10 +38,6 @@ jobs:
           path: build/
           if-no-files-found: warn
 
-      # Compares every rendered file against Dropbox by content hash and uploads
-      # only what is new or actually different; an unchanged render uploads nothing.
-      # --prune deletes remote files the render no longer produces, so a renamed
-      # or restyled output does not leave a stale twin sitting next to the new one.
       - name: Sync changed files to Dropbox
         if: ${{ env.DROPBOX_REFRESH_TOKEN != '' }}
         env:
@@ -55,4 +49,3 @@ jobs:
       - name: Note skipped Dropbox sync
         if: ${{ env.DROPBOX_REFRESH_TOKEN == '' }}
         run: echo "DROPBOX_REFRESH_TOKEN is not set; build/ is available as a workflow artifact only."
-
