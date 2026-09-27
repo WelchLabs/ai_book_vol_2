@@ -203,7 +203,8 @@ def test_discovery_finds_both_chapter_layouts():
         loose = chapters / '02-rl' / 'rl_1.ipynb'
         nested = chapters / '07-grokking' / 'notebooks' / 'train.ipynb'
         hidden = chapters / '02-rl' / '.ipynb_checkpoints' / 'rl_1-checkpoint.ipynb'
-        for path in (nested, loose, hidden):
+        deprecated = chapters / '02-rl' / 'deprecated' / 'old.ipynb'
+        for path in (nested, loose, hidden, deprecated):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('{}', encoding='utf-8')
         found = c.discover_notebooks(chapters)

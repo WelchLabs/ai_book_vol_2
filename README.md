@@ -14,14 +14,14 @@ Then open a chapter folder and run the notebooks there.
 
 | Chapter | Topic | Folder |
 | --- | --- | --- |
-| 1 | The Bitter Lesson | N/A |
-| 2 | Reinforcement Learning | `chapters/02-reinforcement-learning` |
-| 3 | ResNets | `chapters/03-resnets` |
-| 4 | VLA | `chapters/04-vla` |
-| 5 | JEPA | `chapters/05-jepa` |
-| 6 | Double Descent | `chapters/06-double-descent` |
-| 7 | Grokking | `chapters/07-grokking` |
-| 8 | Subliminal Learning | `chapters/08-subliminal-learning` |
+| 1 | ResNets | `chapters/01-resnets` |
+| 2 | Grokking | `chapters/02-grokking` |
+| 3 | Double Descent | `chapters/03-double-descent` |
+| 4 | Subliminal Learning | `chapters/04-subliminal-learning` |
+| 5 | VLA | `chapters/05-vla` |
+| 6 | JEPA | `chapters/06-jepa` |
+| 7 | The Bitter Lesson | `chapters/07-the-bitter-lesson` |
+| 8 | Reinforcement Learning | `chapters/08-reinforcement-learning` |
 
 ## Chapter layout
 
@@ -72,7 +72,7 @@ Render locally with:
 
 ```
 python tools/converter.py --out-dir build             # every chapter
-python tools/converter.py --notebook chapters/03-resnets/03_resnets.ipynb --out-dir build
+python tools/converter.py --notebook chapters/01-resnets/01_resnets.ipynb --out-dir build
 ```
 
 Useful flags: `--width` (page width), `--font-size`, `--section-level 0` (one SVG

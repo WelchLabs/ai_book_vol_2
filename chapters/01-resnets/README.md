@@ -1,10 +1,10 @@
-# Chapter 3: ResNets
+# Chapter 1: ResNets
 
 Connected video coming soon.
 
 ## Notebook Map
 
-- `03_resnets.ipynb`
+- `01_resnets.ipynb`
   - Setup — imports, models & data, support methods
   - When deep learning stopped working
   - Following the data
@@ -27,6 +27,6 @@ You can override either location with relative paths, for example:
 python train.py --data data/imagenet --out runs
 ```
 
-If `runs/` isn't present locally, `03_resnets.ipynb` downloads it automatically
+If `runs/` isn't present locally, `01_resnets.ipynb` downloads it automatically
 from the [`WelchLabs/ai_book_vol_2_data`](https://huggingface.co/datasets/WelchLabs/ai_book_vol_2_data)
 dataset on Hugging Face.
