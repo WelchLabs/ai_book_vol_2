@@ -1668,11 +1668,33 @@ def process_jupyter_notebook_with_png_extraction(notebook_path, output_path='not
 
 
 
+SKIP_DIR_NAMES = frozenset({
+    'deprecated', 'archive', 'archived', 'drafts',
+    '.ipynb_checkpoints', '__pycache__', 'lite_ipython_dir',
+})
+
+
+def _is_skipped_notebook(path, chapters_dir):
+    parts = Path(path).relative_to(Path(chapters_dir)).parts
+    for part in parts[:-1]:
+        if part in SKIP_DIR_NAMES:
+            return True
+        if part.startswith('.') or part.startswith('_'):
+            return True
+    name = parts[-1]
+    if name.startswith('.') or name.startswith('_'):
+        return True
+    if name.endswith('-checkpoint.ipynb'):
+        return True
+    if '.ipynb_checkpoints' in parts:
+        return True
+    return False
+
+
 def discover_notebooks(chapters_dir):
     chapters_dir = Path(chapters_dir)
     return sorted(p for p in chapters_dir.glob('*/**/*.ipynb')
-                  if not any(part.startswith('.')
-                             for part in p.relative_to(chapters_dir).parts))
+                  if not _is_skipped_notebook(p, chapters_dir))
 
 
 def output_dir_for(notebook_path, chapters_dir, out_dir):

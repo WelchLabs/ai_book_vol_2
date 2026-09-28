@@ -1,4 +1,4 @@
-# Chapter 7: Grokking
+# Chapter 2: Grokking
 
 ## Notebook Map
 
