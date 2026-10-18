@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CartPole-v1 Demonstration Recorder</title>
+<style>
+  :root {
+    --paper: #f4f5f2;
+    --panel: #ffffff;
+    --ink: #16191d;
+    --ink-soft: #5a616b;
+    --rule: #d8dbd4;
+    --accent: #1f56d6;      /* control input / recording */
+    --pole: #c73e1d;        /* pole + failure states */
+    --ok: #1c7c4d;          /* survived / truncated-at-500 */
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--paper); color: var(--ink); font-family: var(--sans); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+           border-bottom: 2px solid var(--ink); padding-bottom: 10px; margin-bottom: 14px; }
+  header h1 { font-size: 17px; font-weight: 650; letter-spacing: .01em; }
+  header .env { font-family: var(--mono); font-size: 12px; color: var(--ink-soft); }
+
+  /* ---- live state readout strip (the instrument panel) ---- */
+  .readout { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; background: var(--rule);
+             border: 1px solid var(--rule); margin-bottom: 14px; }
+  .cell { background: var(--panel); padding: 8px 10px; }
+  .cell .k { font-family: var(--mono); font-size: 10.5px; color: var(--ink-soft); letter-spacing: .04em; }
+  .cell .v { font-family: var(--mono); font-size: 16px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .cell .v.warn { color: var(--pole); }
+  @media (max-width: 620px) { .readout { grid-template-columns: repeat(3, 1fr); } }
+
+  /* ---- stage ---- */
+  .stage { position: relative; background: var(--panel); border: 1px solid var(--rule); }
+  canvas { display: block; width: 100%; height: auto; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+             text-align: center; background: rgba(244,245,242,.88); padding: 20px; }
+  .overlay.hidden { display: none; }
+  .overlay .msg { max-width: 420px; }
+  .overlay .msg h2 { font-size: 15px; font-weight: 650; margin-bottom: 6px; }
+  .overlay .msg p { font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
+  .overlay .msg .keys { font-family: var(--mono); font-size: 12px; margin-top: 10px; }
+  kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--rule); border-bottom-width: 2px;
+        border-radius: 3px; padding: 1px 6px; background: #fff; }
+
+  .action-bar { display: flex; justify-content: space-between; align-items: center;
+                border: 1px solid var(--rule); border-top: none; background: var(--panel); padding: 8px 12px; }
+  .act { display: flex; gap: 8px; align-items: center; font-family: var(--mono); font-size: 12px; }
+  .act .pill { padding: 3px 12px; border: 1px solid var(--rule); color: var(--ink-soft); user-select: none; }
+  .act .pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .rec { font-family: var(--mono); font-size: 11.5px; color: var(--ink-soft); }
+  .rec .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rule);
+              margin-right: 5px; vertical-align: 1px; }
+  .rec.live .dot { background: var(--pole); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .rec.live .dot { animation: none; } }
+
+  /* touch controls */
+  .touch { display: none; gap: 10px; margin-top: 10px; }
+  .touch button { flex: 1; font-family: var(--mono); font-size: 16px; padding: 16px 0;
+                  border: 1px solid var(--ink); background: var(--panel); color: var(--ink); touch-action: manipulation; }
+  .touch button:active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  @media (pointer: coarse) { .touch { display: flex; } }
+
+  /* ---- controls row ---- */
+  .controls { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin: 14px 0; font-size: 13px; }
+  .controls label { color: var(--ink-soft); font-family: var(--mono); font-size: 11.5px; letter-spacing: .03em; }
+  .speed { display: flex; gap: 0; }
+  .speed button { font-family: var(--mono); font-size: 12px; padding: 5px 12px; border: 1px solid var(--rule);
+                  border-left: none; background: var(--panel); color: var(--ink-soft); cursor: pointer; }
+  .speed button:first-of-type { border-left: 1px solid var(--rule); }
+  .speed button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .speed button:focus-visible, .touch button:focus-visible, .btn:focus-visible, .ep-del:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 1px; }
+  .speed .note { font-size: 11px; color: var(--ink-soft); margin-left: 8px; align-self: center; }
+
+  /* ---- episode log ---- */
+  .log { margin-top: 8px; border: 1px solid var(--rule); background: var(--panel); }
+  .log-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+              border-bottom: 1px solid var(--rule); }
+  .log-head h2 { font-size: 13px; font-weight: 650; }
+  .log-head .totals { font-family: var(--mono); font-size: 11.5px; color: var(--ink-soft); }
+  .log table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  .log th { text-align: left; font-weight: 500; color: var(--ink-soft); font-size: 10.5px; letter-spacing: .04em;
+            padding: 6px 12px; border-bottom: 1px solid var(--rule); }
+  .log td { padding: 5px 12px; border-bottom: 1px solid #eceee9; font-variant-numeric: tabular-nums; }
+  .log tr:last-child td { border-bottom: none; }
+  .end-term { color: var(--pole); }
+  .end-trunc { color: var(--ok); }
+  .ep-del { font-family: var(--mono); font-size: 11px; border: 1px solid var(--rule); background: none;
+            color: var(--ink-soft); padding: 2px 8px; cursor: pointer; }
+  .ep-del:hover { border-color: var(--pole); color: var(--pole); }
+  .empty { padding: 14px 12px; font-size: 12.5px; color: var(--ink-soft); }
+
+  /* ---- export ---- */
+  .export { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .btn { font-family: var(--mono); font-size: 12.5px; padding: 9px 16px; border: 1px solid var(--ink);
+         background: var(--ink); color: #fff; cursor: pointer; }
+  .btn.secondary { background: var(--panel); color: var(--ink); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .foot { margin-top: 10px; font-size: 11.5px; color: var(--ink-soft); line-height: 1.55; }
+  .foot code { font-family: var(--mono); font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app" tabindex="0">
+  <header>
+    <h1>CartPole demonstration recorder</h1>
+    <div class="env">CartPole-v1 &middot; &tau; = 0.02 s &middot; Euler &middot; U(&minus;0.05, 0.05) init</div>
+  </header>
+
+  <div class="readout" aria-label="live state">
+    <div class="cell"><div class="k">x</div><div class="v" id="r-x">+0.000</div></div>
+    <div class="cell"><div class="k">x&#775;</div><div class="v" id="r-xd">+0.000</div></div>
+    <div class="cell"><div class="k">&theta; (rad)</div><div class="v" id="r-th">+0.000</div></div>
+    <div class="cell"><div class="k">&theta;&#775;</div><div class="v" id="r-thd">+0.000</div></div>
+    <div class="cell"><div class="k">step</div><div class="v" id="r-step">0</div></div>
+    <div class="cell"><div class="k">return</div><div class="v" id="r-ret">0</div></div>
+  </div>
+
+  <div class="stage">
+    <canvas id="cv" width="828" height="330"></canvas>
+    <div class="overlay" id="overlay">
+      <div class="msg">
+        <h2 id="ov-title">Ready to record</h2>
+        <p id="ov-text">Click here first so the page gets your keyboard, then press an arrow key to start the episode. Recording begins on your first input.</p>
+        <p class="keys"><kbd>&larr;</kbd> push cart left &nbsp;&middot;&nbsp; <kbd>&rarr;</kbd> push cart right &nbsp;&middot;&nbsp; <kbd>R</kbd> reset</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="action-bar">
+    <div class="act" aria-label="applied action">
+      <span class="pill" id="p-left">&larr; 0</span>
+      <span class="pill" id="p-right">1 &rarr;</span>
+    </div>
+    <div class="rec" id="rec"><span class="dot"></span><span id="rec-text">idle</span></div>
+  </div>
+
+  <div class="touch">
+    <button id="t-left" aria-label="push left">&larr; LEFT</button>
+    <button id="t-right" aria-label="push right">RIGHT &rarr;</button>
+  </div>
+
+  <div class="controls">
+    <label>PLAYBACK SPEED</label>
+    <div class="speed" role="group" aria-label="playback speed">
+      <button data-s="0.1" class="on">0.1&times;</button>
+      <button data-s="0.25">0.25&times;</button>
+      <button data-s="0.5">0.5&times;</button>
+      <button data-s="0.75">0.75&times;</button>
+      <button data-s="1">1&times;</button>
+      <span class="note">display only — every step is one &tau; = 0.02 physics step</span>
+    </div>
+  </div>
+
+  <div class="log">
+    <div class="log-head">
+      <h2>Episodes</h2>
+      <div class="totals" id="totals">0 episodes &middot; 0 steps</div>
+    </div>
+    <div id="log-body"><div class="empty">No episodes yet. Terminated episodes are kept automatically — delete any demo you don't want in the dataset.</div></div>
+  </div>
+
+  <div class="export">
+    <button class="btn" id="dl-json" disabled>Download JSON</button>
+    <button class="btn secondary" id="dl-csv" disabled>Download CSV</button>
+    <button class="btn secondary" id="copy-json" disabled>Copy JSON</button>
+  </div>
+
+  <p class="foot">
+    Each row records the observation <em>before</em> the action was applied:
+    <code>[x, x&#775;, &theta;, &theta;&#775;], action &isin; {0: left, 1: right}, reward = 1</code>.
+    Frames with no key held repeat the previous action (CartPole has no no-op); the repeated action is what's recorded, since it's what was applied.
+    Episodes end at |x| &gt; 2.4 or |&theta;| &gt; 12&deg; (terminated) or 500 steps (truncated — a full save).
+  </p>
+</div>
+
+<script>
+(() => {
+  // ---------- CartPole-v1 physics (faithful to Gymnasium) ----------
+  const G = 9.8, M_CART = 1.0, M_POLE = 0.1, TOTAL_M = M_CART + M_POLE;
+  const LEN = 0.5, PML = M_POLE * LEN, FORCE = 10.0, TAU = 0.02;
+  const THETA_LIM = 12 * Math.PI / 180;  // 0.20943951
+  const X_LIM = 2.4, MAX_STEPS = 500;
+
+  let s = null;          // [x, xd, th, thd]
+  let stepCount = 0;
+  let running = false;   // episode in progress
+  let lastAction = null; // sticky action
+  let curEp = null;      // {obs:[], act:[]}
+  let episodes = [];     // kept demos
+
+  function resetState() {
+    s = Array.from({length: 4}, () => (Math.random() - 0.5) * 0.1); // U(-0.05, 0.05)
+    stepCount = 0; running = false; lastAction = null;
+    curEp = { obs: [], act: [] };
+    setOverlay('Ready to record', 'Press an arrow key to start the episode. Recording begins on your first input.');
+    setRec(false);
+    draw(); updateReadout();
+  }
+
+  function physicsStep(state, action) {
+    const [x, xd, th, thd] = state;
+    const f = action === 1 ? FORCE : -FORCE;
+    const cos = Math.cos(th), sin = Math.sin(th);
+    const temp = (f + PML * thd * thd * sin) / TOTAL_M;
+    const thAcc = (G * sin - cos * temp) / (LEN * (4.0/3.0 - M_POLE * cos * cos / TOTAL_M));
+    const xAcc = temp - PML * thAcc * cos / TOTAL_M;
+    // Euler, Gym ordering: position updated with old velocity
+    return [x + TAU * xd, xd + TAU * xAcc, th + TAU * thd, thd + TAU * thAcc];
+  }
+
+  const isTerminated = (st) => Math.abs(st[0]) > X_LIM || Math.abs(st[2]) > THETA_LIM;
+
+  // ---------- input ----------
+  const keys = { left: false, right: false };
+
+  function currentAction() {
+    if (keys.left && !keys.right) return 0;
+    if (keys.right && !keys.left) return 1;
+    return lastAction; // sticky (null before first input)
+  }
+
+  function onKey(down, e) {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = down; e.preventDefault(); }
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = down; e.preventDefault(); }
+    else if (down && (e.key === 'r' || e.key === 'R')) { finishEpisode(false, true); resetState(); }
+    if (down && !running && (keys.left || keys.right)) startEpisode();
+  }
+  document.addEventListener('keydown', e => onKey(true, e));
+  document.addEventListener('keyup',   e => onKey(false, e));
+
+  // touch buttons
+  const bindTouch = (id, side) => {
+    const el = document.getElementById(id);
+    const set = (v) => (ev) => { ev.preventDefault(); keys[side] = v; if (v && !running) startEpisode(); };
+    el.addEventListener('pointerdown', set(true));
+    el.addEventListener('pointerup', set(false));
+    el.addEventListener('pointercancel', set(false));
+    el.addEventListener('pointerleave', set(false));
+  };
+  bindTouch('t-left', 'left'); bindTouch('t-right', 'right');
+
+  const app = document.getElementById('app');
+  app.addEventListener('click', () => app.focus());
+  window.addEventListener('load', () => app.focus());
+
+  function startEpisode() { running = true; hideOverlay(); setRec(true); }
+
+  // ---------- fixed-timestep loop, decoupled display speed ----------
+  let speed = 0.1;           // fraction of real time (1x = 50 steps/s)
+  let acc = 0, lastT = null;
+
+  function loop(t) {
+    if (lastT === null) lastT = t;
+    let dt = Math.min((t - lastT) / 1000, 0.1);
+    lastT = t;
+    if (running) {
+      acc += dt * speed;
+      while (acc >= TAU && running) {
+        acc -= TAU;
+        const a = currentAction();
+        if (a === null) break; // shouldn't happen once running
+        lastAction = a;
+        curEp.obs.push([...s]);
+        curEp.act.push(a);
+        s = physicsStep(s, a);
+        stepCount++;
+        if (isTerminated(s)) { finishEpisode(true, false); break; }
+        if (stepCount >= MAX_STEPS) { finishEpisode(false, false); break; }
+      }
+    }
+    draw(); updateReadout();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function finishEpisode(terminated, discarded) {
+    if (!running && curEp && curEp.obs.length === 0) return;
+    running = false; setRec(false);
+    if (!discarded && curEp.obs.length > 0) {
+      episodes.push({
+        obs: curEp.obs, act: curEp.act,
+        terminated, truncated: !terminated,
+        ret: curEp.obs.length
+      });
+      renderLog();
+      const title = terminated ? 'Episode ended — pole dropped or cart left the track'
+                               : 'Truncated at 500 steps — full marks';
+      setOverlay(title, 'Saved to the log below. Press an arrow key to start the next episode, or delete this demo from the log.');
+    }
+    if (!discarded) { // prepare next episode
+      s = Array.from({length: 4}, () => (Math.random() - 0.5) * 0.1);
+      stepCount = 0; lastAction = null;
+      curEp = { obs: [], act: [] };
+      showOverlay();
+    }
+  }
+
+  // ---------- rendering ----------
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, GROUND = H - 70;
+  const xToPx = x => W/2 + x * (W * 0.42 / X_LIM);
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#16191d'; ctx.fillStyle = '#16191d'; ctx.lineWidth = 1.5;
+
+    // track + bounds
+    ctx.beginPath(); ctx.moveTo(20, GROUND); ctx.lineTo(W - 20, GROUND); ctx.stroke();
+    ctx.font = '10.5px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#5a616b'; ctx.textAlign = 'center';
+    for (const b of [-2.4, -1.2, 0, 1.2, 2.4]) {
+      const px = xToPx(b);
+      ctx.beginPath(); ctx.moveTo(px, GROUND); ctx.lineTo(px, GROUND + 6); ctx.strokeStyle = '#a9aea6'; ctx.stroke();
+      ctx.fillText(b.toFixed(1), px, GROUND + 18);
+    }
+    // failure walls
+    ctx.strokeStyle = '#c73e1d'; ctx.setLineDash([3, 4]);
+    for (const b of [-2.4, 2.4]) {
+      const px = xToPx(b);
+      ctx.beginPath(); ctx.moveTo(px, GROUND); ctx.lineTo(px, GROUND - 120); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    if (!s) return;
+    const [x, , th] = s;
+    const cx = xToPx(x), cy = GROUND - 18;
+
+    // cart
+    ctx.fillStyle = '#16191d';
+    ctx.fillRect(cx - 26, cy - 12, 52, 24);
+    ctx.beginPath(); ctx.arc(cx - 14, GROUND - 5, 5, 0, 7); ctx.arc(cx + 14, GROUND - 5, 5, 0, 7);
+    ctx.fillStyle = '#f4f5f2'; ctx.fill(); ctx.strokeStyle = '#16191d'; ctx.stroke();
+
+    // 12° failure cone at pivot
+    ctx.strokeStyle = '#e4c8c0'; ctx.lineWidth = 1;
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(cx, cy - 12);
+      ctx.lineTo(cx + Math.sin(sgn * THETA_LIM) * 150, cy - 12 - Math.cos(sgn * THETA_LIM) * 150);
+      ctx.stroke();
+    }
+
+    // pole (drawn at 150 px for legibility; physics half-length is 0.5 m)
+    const pl = 150;
+    ctx.strokeStyle = '#c73e1d'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx, cy - 12);
+    ctx.lineTo(cx + Math.sin(th) * pl, cy - 12 - Math.cos(th) * pl);
+    ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.lineCap = 'butt';
+
+    // pivot
+    ctx.beginPath(); ctx.arc(cx, cy - 12, 3.5, 0, 7); ctx.fillStyle = '#16191d'; ctx.fill();
+  }
+
+  // ---------- readout / UI ----------
+  const fmt = v => (v >= 0 ? '+' : '') + v.toFixed(3);
+  const el = id => document.getElementById(id);
+
+  function updateReadout() {
+    if (!s) return;
+    el('r-x').textContent = fmt(s[0]);
+    el('r-xd').textContent = fmt(s[1]);
+    el('r-th').textContent = fmt(s[2]);
+    el('r-thd').textContent = fmt(s[3]);
+    el('r-x').className = 'v' + (Math.abs(s[0]) > 0.8 * X_LIM ? ' warn' : '');
+    el('r-th').className = 'v' + (Math.abs(s[2]) > 0.8 * THETA_LIM ? ' warn' : '');
+    el('r-step').textContent = stepCount;
+    el('r-ret').textContent = stepCount;
+    el('p-left').className = 'pill' + (running && lastAction === 0 ? ' on' : '');
+    el('p-right').className = 'pill' + (running && lastAction === 1 ? ' on' : '');
+  }
+
+  function setRec(live) {
+    el('rec').className = 'rec' + (live ? ' live' : '');
+    el('rec-text').textContent = live ? 'recording' : 'idle';
+  }
+  function setOverlay(title, text) { el('ov-title').textContent = title; el('ov-text').textContent = text; showOverlay(); }
+  function showOverlay() { el('overlay').classList.remove('hidden'); }
+  function hideOverlay() { el('overlay').classList.add('hidden'); }
+
+  // speed buttons
+  document.querySelectorAll('.speed button').forEach(b => {
+    b.addEventListener('click', () => {
+      speed = parseFloat(b.dataset.s);
+      document.querySelectorAll('.speed button').forEach(x => x.classList.toggle('on', x === b));
+      app.focus();
+    });
+  });
+
+  // ---------- episode log ----------
+  function renderLog() {
+    const body = el('log-body');
+    if (episodes.length === 0) {
+      body.innerHTML = '<div class="empty">No episodes yet. Terminated episodes are kept automatically — delete any demo you don\'t want in the dataset.</div>';
+    } else {
+      let rows = episodes.map((ep, i) =>
+        `<tr><td>${i + 1}</td><td>${ep.ret}</td>
+         <td class="${ep.terminated ? 'end-term' : 'end-trunc'}">${ep.terminated ? 'terminated' : 'truncated @500'}</td>
+         <td style="text-align:right"><button class="ep-del" data-i="${i}">delete</button></td></tr>`).join('');
+      body.innerHTML = `<table><thead><tr><th>EP</th><th>RETURN</th><th>END</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+      body.querySelectorAll('.ep-del').forEach(btn =>
+        btn.addEventListener('click', () => { episodes.splice(+btn.dataset.i, 1); renderLog(); app.focus(); }));
+    }
+    const steps = episodes.reduce((a, e) => a + e.obs.length, 0);
+    const mean = episodes.length ? (steps / episodes.length).toFixed(1) : '0';
+    el('totals').textContent = `${episodes.length} episodes · ${steps} steps · mean return ${mean}`;
+    const any = episodes.length > 0;
+    el('dl-json').disabled = !any; el('dl-csv').disabled = !any; el('copy-json').disabled = !any;
+  }
+
+  // ---------- export ----------
+  function datasetJSON() {
+    return JSON.stringify({
+      env: 'CartPole-v1',
+      source: 'human-keyboard-demo',
+      physics: { gravity: G, masscart: M_CART, masspole: M_POLE, length: LEN, force_mag: FORCE, tau: TAU,
+                 integrator: 'euler', theta_threshold_radians: THETA_LIM, x_threshold: X_LIM, max_steps: MAX_STEPS },
+      note: 'obs is the state before the action; frames with no key held repeat the previous action',
+      episodes: episodes.map(ep => ({
+        observations: ep.obs, actions: ep.act,
+        rewards: ep.act.map(() => 1.0),
+        terminated: ep.terminated, truncated: ep.truncated
+      }))
+    });
+  }
+  function datasetCSV() {
+    let out = 'episode,step,x,x_dot,theta,theta_dot,action,reward,terminated,truncated\n';
+    episodes.forEach((ep, e) => {
+      ep.obs.forEach((o, t) => {
+        const last = t === ep.obs.length - 1;
+        out += `${e},${t},${o[0]},${o[1]},${o[2]},${o[3]},${ep.act[t]},1.0,` +
+               `${last && ep.terminated},${last && ep.truncated}\n`;
+      });
+    });
+    return out;
+  }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  el('dl-json').addEventListener('click', () => download('cartpole_human_demos.json', datasetJSON(), 'application/json'));
+  el('dl-csv').addEventListener('click', () => download('cartpole_human_demos.csv', datasetCSV(), 'text/csv'));
+  el('copy-json').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(datasetJSON()); el('copy-json').textContent = 'Copied'; }
+    catch { el('copy-json').textContent = 'Copy failed'; }
+    setTimeout(() => el('copy-json').textContent = 'Copy JSON', 1500);
+  });
+
+  resetState(); renderLog();
+})();
+</script>
+</body>
+</html>
