@@ -3,7 +3,7 @@
 CI re-renders every notebook on every push, so most runs produce bytes that are
 identical to what is already in Dropbox. Every file is compared against the
 remote copy with Dropbox's own content hash, and only new or genuinely different
-files are uploaded — an unchanged render costs one listing call and nothing else.
+files are uploaded – an unchanged render costs one listing call and nothing else.
 
     python tools/dropbox_upload.py --build-dir build            # sync
     python tools/dropbox_upload.py --build-dir build --check    # report, upload nothing

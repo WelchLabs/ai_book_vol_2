@@ -5,13 +5,13 @@ Connected video coming soon.
 ## Notebook Map
 
 - `08_reinforcement_learning.ipynb`
-  - Setup — imports, support methods, policy and environment, plotting helpers
+  - Setup – imports, support methods, policy and environment, plotting helpers
   - A supervised cart pole agent
   - The champion has arrived
-  - Reinforcement learning — the average return landscape
+  - Reinforcement learning – the average return landscape
   - A tale of two policies
   - Learning needs randomness
-  - The policy gradient — game trees, the gradient of the probability of a trajectory, training with the policy gradient
+  - The policy gradient – game trees, the gradient of the probability of a trajectory, training with the policy gradient
   - Sucking supervision through a straw
   - GRPO
 
