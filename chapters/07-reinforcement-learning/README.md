@@ -1,10 +1,10 @@
-# Chapter 8: Reinforcement Learning
+# Chapter 7: Reinforcement Learning
 
 Connected video coming soon.
 
 ## Notebook Map
 
-- `08_reinforcement_learning.ipynb`
+- `07_reinforcement_learning.ipynb`
   - Setup – imports, support methods, policy and environment, plotting helpers
   - A supervised cart pole agent
   - The champion has arrived

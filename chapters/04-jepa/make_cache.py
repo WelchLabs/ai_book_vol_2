@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
 """
 Run the LeWorldModel PushT world model on a handful of human PushT episodes and
-save everything 06_jepa.ipynb needs into one file, so the notebook itself never
+save everything 04_jepa.ipynb needs into one file, so the notebook itself never
 has to load the model or the 46 GB PushT dataset.
 
 Output (under --out, default ./data):
     data/
       jepa_cache.npz
-        ep_ids              (2,)        the two episodes in Figure 6.24
+        ep_ids              (2,)        the two episodes in Figure 4.24
         ep{i}_states        (T, 7)      their states: agent x, y, block x, y, angle, agent vx, vy
         ep{i}_actions       (T, 2)      their actions
-        dir_state           (7,)        Figure 6.25 starting state (episode 18002, frame 0)
+        dir_state           (7,)        Figure 4.25 starting state (episode 18002, frame 0)
         dir_actions         (4, 2)      up, down, left, right
         dir_decoded         (5, 224, 224, 3) uint8, decoded start embedding, then each predicted next embedding
-        rollout_ids         (3,)        the episodes in Figures 6.26 and 6.27
+        rollout_ids         (3,)        the episodes in Figures 4.26 and 4.27
         rollout{i}_states   (18, 7)     real states every 5 frames
         rollout{i}_actions  (85, 2)     the human's actions
         rollout{i}_decoded  (18, 224, 224, 3) uint8, decoded imagined frames, playing the same actions in the world model
-        cem_start_state     (7,)        Figures 6.28-6.30: episode 2167, frame 50
+        cem_start_state     (7,)        Figures 4.28-4.30: episode 2167, frame 50
         cem_goal_state      (7,)        ... and frame 75
         cem_candidates      (30, 500, 5, 10) every action sequence CEM tried, 5 blocks of 5 standardized (x, y) actions
         cem_dists           (30, 500)   euclidean distance from each candidate's final predicted embedding to the goal embedding
         cem_elites          (30, 30)    indices of the 30 closest candidates at each CEM step
-        cem_highlight       ()          the candidate we follow in Figure 6.29
+        cem_highlight       ()          the candidate we follow in Figure 4.29
         cem_highlight_decoded (6, 224, 224, 3) uint8, decoded predictions along that candidate
         cem_best_decoded    (6, 224, 224, 3) uint8, ... and along the best candidate of the first CEM step
         cem_exec_states     (26, 7)     the real environment, following the final CEM plan
@@ -68,14 +68,14 @@ from torch import nn
 from tqdm import tqdm
 from transformers import ViTConfig, ViTModel
 
-EPISODES = [0, 2167]              # Figure 6.24
-DIR_EPISODE = 18002               # Figure 6.25: start from frame 0 of this episode
+EPISODES = [0, 2167]              # Figure 4.24
+DIR_EPISODE = 18002               # Figure 4.25: start from frame 0 of this episode
 DIR_ACTIONS = 0.5 * np.array([[0, -1], [0, 1], [-1, 0], [1, 0]])   # up, down, left, right (y points down)
-ROLLOUT_EPISODES = [18002, 8216, 1483]   # Figures 6.26 and 6.27
+ROLLOUT_EPISODES = [18002, 8216, 1483]   # Figures 4.26 and 4.27
 ROLLOUT_BLOCKS = 17               # 17 blocks of 5 actions
-CEM_EPISODE, CEM_START, CEM_GOAL_OFFSET = 2167, 50, 25   # Figures 6.28-6.30
+CEM_EPISODE, CEM_START, CEM_GOAL_OFFSET = 2167, 50, 25   # Figures 4.28-4.30
 CEM_SAMPLES, CEM_STEPS, CEM_TOPK, CEM_SEED = 500, 30, 30, 42
-CEM_HIGHLIGHT = 45                # the candidate we follow through the world model in Figure 6.29
+CEM_HIGHLIGHT = 45                # the candidate we follow through the world model in Figure 4.29
 ACTION_BLOCK = 5                  # LeWorldModel groups actions in blocks of 5 [Maes et al. 2026]
 HORIZON = 5                       # plan 5 blocks = 25 actions ahead
 HISTORY = 3                       # the predictor sees up to 3 past embeddings
@@ -161,12 +161,12 @@ def main(args):
 
     out = {'action_mean': a_mean, 'action_std': a_std}
 
-    # Figure 6.24: two human played episodes
+    # Figure 4.24: two human played episodes
     out['ep_ids'] = np.array(EPISODES)
     for i, ep in enumerate(EPISODES):
         out[f'ep{i}_states'], out[f'ep{i}_actions'] = episode('state', ep), episode('action', ep)
 
-    # Figure 6.25: one block of up / down / left / right from the same start
+    # Figure 4.25: one block of up / down / left / right from the same start
     emb0 = encode(episode('pixels', DIR_EPISODE)[:1])
     dir_blocks = blocks(np.repeat(DIR_ACTIONS[:, None], ACTION_BLOCK, axis=1))
     preds = imagine(emb0.expand(len(DIR_ACTIONS), -1), dir_blocks)[:, 1]
@@ -174,7 +174,7 @@ def main(args):
     out['dir_actions'] = DIR_ACTIONS
     out['dir_decoded'] = decode(torch.cat([emb0, preds]))
 
-    # Figures 6.26-6.27: play the human's actions in the world model, compare to what really happened
+    # Figures 4.26-4.27: play the human's actions in the world model, compare to what really happened
     n = ROLLOUT_BLOCKS * ACTION_BLOCK
     out['rollout_ids'] = np.array(ROLLOUT_EPISODES)
     for i, ep in enumerate(tqdm(ROLLOUT_EPISODES, desc='rollouts')):
@@ -185,7 +185,7 @@ def main(args):
         out[f'rollout{i}_actions'] = acts
         out[f'rollout{i}_decoded'] = decode(embs)
 
-    # Figures 6.28-6.30: plan with the cross entropy method, entirely in embedding space
+    # Figures 4.28-4.30: plan with the cross entropy method, entirely in embedding space
     states = episode('state', CEM_EPISODE)
     frames = episode('pixels', CEM_EPISODE)
     emb0, goal = encode(frames[[CEM_START]]), encode(frames[[CEM_START + CEM_GOAL_OFFSET]])
@@ -208,7 +208,7 @@ def main(args):
         out[f'cem_{name}_decoded'] = decode(imagine(emb0, c)[0])
     print(f"cem: distance to goal {out['cem_dists'][0].min():.2f} (best first guess) -> {out['cem_dists'][-1, 0]:.2f} (final plan)")
 
-    # Figure 6.30B: follow the final plan in the real environment
+    # Figure 4.30B: follow the final plan in the real environment
     plan = mu.cpu().numpy().reshape(-1, 2) * a_std + a_mean   # (25, 2) raw actions
     env = gym.make('swm/PushT-v1').unwrapped
     obs, _ = env.reset(seed=0, options={'state': out['cem_start_state'], 'goal_state': out['cem_goal_state']})

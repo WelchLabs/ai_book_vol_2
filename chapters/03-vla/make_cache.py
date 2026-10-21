@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Run pi0 on episode 0 of the ALOHA pen uncapping dataset and save everything
-05_vla.ipynb needs into one file, so the notebook itself never has to load the
+03_vla.ipynb needs into one file, so the notebook itself never has to load the
 3.3B parameter model.
 
 Output (under --out, default ./data):
@@ -62,10 +62,10 @@ PROMPT = "uncap the pen"
 MODEL_CAMS = ["cam_high", "cam_left_wrist", "cam_right_wrist"]   # pi0 doesn't use cam_low
 INPUT_KEYS = ["base_0_rgb", "left_wrist_0_rgb", "right_wrist_0_rgb"]
 
-REPLAN_EVERY = 25           # Figure 5.5: call pi0 every 25 frames, keep the first 25 actions of each chunk
-MAIN_FRAME = 150            # Figures 5.7, 5.8, 5.10, 5.13
-SERIES_FRAMES = list(range(0, 300, 40))   # Figure 5.9
-DIFF_FRAME = 50             # Figure 5.11
+REPLAN_EVERY = 25           # Figure 3.5: call pi0 every 25 frames, keep the first 25 actions of each chunk
+MAIN_FRAME = 150            # Figures 3.7, 3.8, 3.10, 3.13
+SERIES_FRAMES = list(range(0, 300, 40))   # Figure 3.9
+DIFF_FRAME = 50             # Figure 3.11
 DIFF_NUM_STEPS = 10         # pi0's default number of Euler steps
 NOISE_SEED = 42             # same fixed noise everywhere
 LAYER, HEAD = 8, 6          # the attention head we look at, in both PaliGemma and the action expert
@@ -130,14 +130,14 @@ def main(args):
 
     out = {}
 
-    # Figure 5.5: run and replace every REPLAN_EVERY frames
+    # Figure 3.5: run and replace every REPLAN_EVERY frames
     control_frames = list(range(0, n_frames, REPLAN_EVERY))
     chunks = [policy.infer(frame_to_obs(episode[i]), noise=noise)["actions"][:REPLAN_EVERY]
               for i in tqdm(control_frames, desc="control signal")]
     out["control_pred"] = np.concatenate(chunks)[:n_frames]
     out["control_frames"] = np.array(control_frames)
 
-    # Figures 5.7-5.10: one PaliGemma attention head, at the main frame and through the episode
+    # Figures 3.7-3.10: one PaliGemma attention head, at the main frame and through the episode
     frames = [MAIN_FRAME] + SERIES_FRAMES
     images, attn_rows = [], []
     for fi in tqdm(frames, desc="paligemma"):
@@ -165,7 +165,7 @@ def main(args):
     piece = lambda i: tokenizer._tokenizer.id_to_piece(int(i)).replace("▁", " ") if tokenizer else f"id {i}"
     out["lang_pieces"] = np.array([piece(i) for i in out["lang_ids"]])
 
-    # Figure 5.11: the full denoising loop, keeping every intermediate step
+    # Figure 3.11: the full denoising loop, keeping every intermediate step
     inputs, (imgs, img_masks, lang_tokens, lang_masks, state) = prepare(DIFF_FRAME)
     with torch.no_grad():
         pad, kv_cache = run_prefix(imgs, img_masks, lang_tokens, lang_masks)
@@ -185,7 +185,7 @@ def main(args):
     ref = policy.infer(frame_to_obs(episode[DIFF_FRAME]), noise=noise)["actions"]
     print(f"denoising check, max diff vs policy.infer: {np.abs(out['diff_traj_robot'][-1] - ref).max():.2e} (expect ~1e-3 or less)")
 
-    # Figure 5.13: action expert queries / keys / values on the first denoising step (t = 1, pure noise)
+    # Figure 3.13: action expert queries / keys / values on the first denoising step (t = 1, pure noise)
     _, (imgs, img_masks, lang_tokens, lang_masks, state) = prepare(MAIN_FRAME)
     cap, hooks = capture(expert.layers[LAYER].self_attn, with_weights=False)
     try:

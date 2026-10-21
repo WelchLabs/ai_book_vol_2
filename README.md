@@ -16,12 +16,12 @@ Then open a chapter folder and run the notebooks there.
 | --- | --- | --- |
 | 1 | ResNets | `chapters/01-resnets` |
 | 2 | Grokking | `chapters/02-grokking` |
-| 3 | Double Descent | `chapters/03-double-descent` |
-| 4 | Subliminal Learning | `chapters/04-subliminal-learning` |
-| 5 | VLA | `chapters/05-vla` |
-| 6 | JEPA | `chapters/06-jepa` |
-| 7 | The Bitter Lesson | `chapters/07-the-bitter-lesson` |
-| 8 | Reinforcement Learning | `chapters/08-reinforcement-learning` |
+| 3 | VLA | `chapters/03-vla` |
+| 4 | JEPA | `chapters/04-jepa` |
+| 5 | Double Descent | `chapters/05-double-descent` |
+| 6 | The Bitter Lesson | `chapters/06-the-bitter-lesson` |
+| 7 | Reinforcement Learning | `chapters/07-reinforcement-learning` |
+| 8 | Subliminal Learning | `chapters/08-subliminal-learning` |
 
 ## Chapter layout
 
