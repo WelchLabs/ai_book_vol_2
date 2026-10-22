@@ -30,16 +30,6 @@ jobs:
           rm -rf build
           python tools/converter.py --chapters-dir chapters --out-dir build
 
-      - name: Upload build/ as workflow artifact
-        if: always()
-        continue-on-error: true  # a full artifact quota shouldn't block the Dropbox sync
-        uses: actions/upload-artifact@v4
-        with:
-          name: notebook-svgs
-          path: build/
-          if-no-files-found: warn
-          retention-days: 3
-
       - name: Sync changed files to Dropbox
         if: ${{ env.DROPBOX_REFRESH_TOKEN != '' }}
         env:
