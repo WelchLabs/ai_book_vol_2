@@ -2,7 +2,6 @@
 # Keep this folder; ignore everything in it...
 *
 !.gitignore
-# ...except the small shipped reference artifacts the notebooks load by default.
+# ...except the small shipped reference artifacts the notebook loads by default.
 !metrics.npz
 !grokked_model.pt
-!excluded_loss.npz
