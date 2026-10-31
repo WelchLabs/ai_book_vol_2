@@ -1,6 +1,9 @@
 # Chapter 4: JEPA
 
-Watch the connected video: https://www.youtube.com/watch?v=kYkIdXwW2AE
+Watch the connected videos:
+
+- Part 1: https://www.youtube.com/watch?v=kYkIdXwW2AE
+- Part 2: https://www.youtube.com/watch?v=v_jDvpEGTIg
 
 ## Notebook Map
 

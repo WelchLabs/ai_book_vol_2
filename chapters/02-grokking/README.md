@@ -1,5 +1,7 @@
 # Chapter 2: Grokking
 
+Watch the connected video: https://www.youtube.com/watch?v=D8GOeCFFby4
+
 ## Notebook Map
 
 - `02_grokking.ipynb`

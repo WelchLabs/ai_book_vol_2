@@ -1,6 +1,6 @@
 # Chapter 1: ResNets
 
-Connected video coming soon.
+Watch the connected video: https://www.youtube.com/watch?v=QgH9sr7G13Q
 
 ## Notebook Map
 
