@@ -2,8 +2,6 @@
 
 # Core scientific computing
 numpy
-scipy
-pandas
 scikit-learn
 
 # Notebooks
@@ -11,39 +9,23 @@ jupyter
 
 # Visualization
 matplotlib
-plotly
 pillow
-opencv-python
 pygments
 
 # Utilities
 tqdm
-requests
-tabulate
-rich
 huggingface_hub
 
-# Typing / tensor helpers
-jaxtyping
+# Tensor helpers
 einops
 
 # PyTorch
 torch
 torchvision
 
-# Transformers & LLMs
+# Hugging Face
 transformers
 datasets
-accelerate
-transformer-lens
-sae-lens
-
-# Diffusion models
-diffusers
-smalldiffusion
-
-# Dimensionality reduction
-umap-learn
 
 # Reinforcement learning environments
 gymnasium

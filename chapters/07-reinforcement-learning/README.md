@@ -22,4 +22,4 @@ Also in this folder:
 
 - `exercise_supporting_code.ipynb` – code behind the chapter exercises
 - `play_cartpole.html` – play cart pole in the browser and record your own games, downloadable as JSON or CSV
-- `data/champion_cartpole_game.json`, `data/sw_cartpole_game.json` – the recorded human games (Stephen's and the Champion's) that the supervised agents learn from
+- `data/champion_cartpole_game.json`, `data/sw_cartpole_game.json` – the recorded human games (the Champion's and Stephen's) that the supervised agents learn from

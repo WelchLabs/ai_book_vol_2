@@ -21,7 +21,6 @@ Then open a chapter folder and run the notebooks there.
 | 5 | Double Descent | `chapters/05-double-descent` |
 | 6 | The Bitter Lesson | `chapters/06-the-bitter-lesson` |
 | 7 | Reinforcement Learning | `chapters/07-reinforcement-learning` |
-| 8 | Subliminal Learning | `chapters/08-subliminal-learning` |
 
 ## Chapter layout
 

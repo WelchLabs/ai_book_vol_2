@@ -1,4 +1,0 @@
-# Chapter data is downloaded or generated locally, not committed.
-# Keep this folder; ignore everything in it.
-*
-!.gitignore
