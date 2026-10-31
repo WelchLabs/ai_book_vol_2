@@ -35,10 +35,3 @@ chapters/<NN>-<topic>/
 ```
 
 Small reference data that the notebooks load by default is committed (for example in ResNets, Grokking, and Reinforcement Learning). Anything larger is downloaded or generated locally, and gitignored, so `data/` stays in the repo but large artifacts are not committed.
-
-## Browser notebooks (JupyterLite)
-
-The GitHub Pages workflow builds a browser-based JupyterLab site from `chapters/`, so any notebook can be opened without a local install.
-
-The PyTorch notebooks (ResNets, Grokking, Reinforcement Learning) will not run there as PyTorch is not available in the Pyodide kernel. Run those locally with the `requirements.txt` environment, or connect the site to a separately hosted Python kernel.
-

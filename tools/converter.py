@@ -1670,7 +1670,7 @@ def process_jupyter_notebook_with_png_extraction(notebook_path, output_path='not
 
 SKIP_DIR_NAMES = frozenset({
     'deprecated', 'archive', 'archived', 'drafts',
-    '.ipynb_checkpoints', '__pycache__', 'lite_ipython_dir',
+    '.ipynb_checkpoints', '__pycache__',
 })
 
 
